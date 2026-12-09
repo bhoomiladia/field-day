@@ -47,3 +47,32 @@ describe("createRateLimiter (sliding window per IP)", () => {
     expect(limited("ip")).toBe(false);
   });
 });
+
+describe("createRateLimiter memory bounds", () => {
+  it("forgets idle clients once a whole window has passed", () => {
+    let t = 0;
+    const limited = createRateLimiter({ limit: 1, windowMs: 1000, now: () => t });
+    expect(limited("a")).toBe(false);
+    expect(limited("a")).toBe(true);
+    t = 1000; // the sweep runs: "a" has been idle a whole window
+    expect(limited("b")).toBe(false);
+    expect(limited("a")).toBe(false);
+  });
+
+  it("keeps at most maxKeys clients, dropping the least recent", () => {
+    const t = 0;
+    const limited = createRateLimiter({ limit: 1, windowMs: 1000, maxKeys: 2, now: () => t });
+    limited("a");
+    limited("b");
+    limited("a"); // "a" is now the most recent (and blocked)
+    limited("c"); // over the cap: "b" is dropped
+    expect(limited("a")).toBe(true);
+    expect(limited("b")).toBe(false); // forgotten, so allowed again
+  });
+
+  it("uses the real clock by default", () => {
+    const limited = createRateLimiter({ limit: 1, windowMs: 60_000 });
+    expect(limited("x")).toBe(false);
+    expect(limited("x")).toBe(true);
+  });
+});

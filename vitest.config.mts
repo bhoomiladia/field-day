@@ -20,7 +20,7 @@ export default defineConfig({
       exclude: ["components/site/**"],
       reporter: ["text-summary", "text"],
       // Set just below the measured numbers, so coverage can only go up.
-      thresholds: { statements: 88, branches: 77, functions: 89, lines: 89 },
+      thresholds: { statements: 99, branches: 95, functions: 99, lines: 99 },
     },
   },
 });

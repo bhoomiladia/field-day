@@ -109,3 +109,54 @@ describe("readNdjson", () => {
     expect(finished).toBe(true);
   });
 });
+
+describe("logEntryFor, every event kind", () => {
+  it("summarizes an empty schedule without a time span", () => {
+    expect(summarize({ deliverable: "schedule", data: [] }, "INR")).toBe("schedule with 0 slots");
+  });
+
+  it("logs the brief with one detail line per step", () => {
+    const entry = logEntryFor(
+      {
+        type: "brief",
+        brief: {
+          title: "Riya's party",
+          understanding: "u",
+          startTime: "17:00",
+          endTime: "21:00",
+          reservePercent: 10,
+          assumptions: [],
+          steps: [{ id: "S1", deliverable: "schedule", title: "Run of show", instructions: "Plan it", assignee: "workhorse" }],
+        },
+      },
+      "INR",
+    );
+    expect(entry?.title).toBe('Planned "Riya\'s party" (17:00–21:00, 10% reserve) and assigned 1 step to Analyst');
+    expect(entry?.detail).toEqual(["S1 → Analyst · Run of show: Plan it"]);
+  });
+
+  it("logs a send-back with how many fix requests went with it", () => {
+    const entry = logEntryFor({ type: "sendback", round: 1, deliverables: ["budget", "checklist"], issueIds: ["R-1"] }, "INR");
+    expect(entry).toEqual({ agent: "devil", kind: "sendback", title: "Sent the budget, checklist back to Analyst with 1 fix request" });
+  });
+
+  it("does not split out serious issues when every issue is serious, and labels AI issues", () => {
+    const ai = { ...issue("major"), source: "ai" as const };
+    const entry = logEntryFor({ type: "review", round: 2, issues: [ai], passed: false, ruleChecks: 30 }, "INR");
+    expect(entry?.title).toBe("Review 2: 1 issue to fix · 30 rule checks + AI review");
+    expect(entry?.detail).toEqual(["MAJOR · AI review · major problem"]);
+  });
+
+  it("logs the sign-off with the run's numbers", () => {
+    const result = { stats: { rounds: 1, issuesFixed: 2, issuesRaised: 3 } } as unknown as Extract<AgentEvent, { type: "final" }>["result"];
+    expect(logEntryFor({ type: "final", result }, "INR")?.title).toBe("Signed off after 1 review round: 2 of 3 issues fixed");
+  });
+});
+
+describe("readNdjson, unreadable lines", () => {
+  it("rejects a line that is not an event", async () => {
+    for (const line of ['{"no":"type"}', "[1,2]", '{"type":3}']) {
+      await expect(readNdjson(streamOf(`${line}\n`, [line.length + 1]), () => undefined)).rejects.toThrow("unreadable update");
+    }
+  });
+});
