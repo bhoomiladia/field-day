@@ -1,0 +1,330 @@
+@import "tailwindcss";
+@import "@fontsource-variable/big-shoulders-display";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* ------------------------------------------------------------------
+   THEMES — three design directions. Switch with <html data-theme="...">
+   or the floating switcher. Tweak hex values here to rebrand.
+------------------------------------------------------------------- */
+:root {
+  /* beige paper + the hero landscape: hill green, sky blue, sun yellow, leaf, pine */
+  --bg: #f3ebdf;
+  --bg-2: #fbf6ee;
+  --bg-3: #e9dfcf;
+  --ink: #1f2a1f;
+  --muted: #66695c;
+  --line: rgba(31, 42, 31, 0.14);
+  --a1: #3e6b34;
+  --a2: #8fb3c9;
+  --a3: #ffc23d;
+  --a4: #9cc25a;
+  --a5: #2d4a32;
+  --on-a1: #fbf6ee;
+  --font-display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
+  --font-body: "Figtree Variable", system-ui, sans-serif;
+  --display-tracking: -0.01em;
+  --display-weight: 800;
+  --display-leading: 0.86;
+  --display-case: uppercase;
+  --kin-min: 500;
+  --kin-max: 900;
+  --glow: 0.45;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-bg-3: var(--bg-3);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-a1: var(--a1);
+  --color-a2: var(--a2);
+  --color-a3: var(--a3);
+  --color-a4: var(--a4);
+  --color-a5: var(--a5);
+  --color-on-a1: var(--on-a1);
+
+  /* Planner (app) tokens, mapped onto the landscape palette */
+  --color-night: var(--bg);
+  --color-raised: var(--bg-2);
+  --color-paper: var(--ink);
+  --color-ash: var(--muted);
+  --color-grass: var(--a1);
+  --color-sky: #3c7ea6;
+  --color-rise: #2f8a4a;
+  --color-fall: #c4472f;
+  --color-amber: #a8741a;
+  --color-mastermind: #3c7ea6;
+  --color-workhorse: #3e6b34;
+  --color-devil: #c4472f;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-display: var(--font-display);
+  --font-sans: var(--font-body);
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-marquee: marquee var(--marquee-duration, 40s) linear infinite;
+  --animate-marquee-reverse: marquee var(--marquee-duration, 40s) linear infinite reverse;
+  --animate-spin-slow: spin 14s linear infinite;
+  --animate-beam: beam 6s linear infinite;
+  --animate-shine: shine 4s linear infinite;
+}
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-50% - var(--marquee-gap, 2rem) / 2)); }
+}
+@keyframes beam {
+  to { offset-distance: 100%; }
+}
+@keyframes shine {
+  from { background-position: 200% center; }
+  to { background-position: -200% center; }
+}
+@keyframes float-a {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(8%, -6%) scale(1.08); }
+  66% { transform: translate(-6%, 5%) scale(0.95); }
+}
+@keyframes float-b {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-10%, -8%) scale(1.12); }
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  transition: background-color 0.5s ease, color 0.5s ease;
+}
+body {
+  font-family: var(--font-body);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection {
+  background: var(--a1);
+  color: var(--on-a1);
+}
+
+/* Display type */
+.display {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+  line-height: var(--display-leading, 0.95);
+  text-transform: var(--display-case, none);
+}
+
+/* Lenis */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+
+/* Grain overlay for depth */
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: -50%;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Gradient text */
+.text-gradient {
+  background: linear-gradient(100deg, var(--a1), var(--a2) 55%, var(--a3));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Focus ring */
+:focus-visible {
+  outline: 2px solid var(--a1);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Planner (/app) components, restyled for the landscape theme
+------------------------------------------------------------------- */
+:root {
+  --hair: var(--line);
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  background: var(--a1);
+  color: var(--on-a1);
+  padding: 10px 14px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+.skip-link:focus {
+  top: 12px;
+}
+
+@layer components {
+  .wrap {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+  .kicker {
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  .hairline {
+    border-color: var(--line);
+  }
+  .card {
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 20px;
+    border-radius: 4px;
+    font-weight: 500;
+    transition: background-color 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
+  .btn-primary {
+    background: var(--a1);
+    color: var(--on-a1);
+  }
+  .btn-primary:hover {
+    background: var(--a5);
+  }
+  .btn-primary:disabled {
+    opacity: 0.55;
+    cursor: progress;
+  }
+  .btn-ghost {
+    border: 1px solid var(--line);
+    background: var(--bg-2);
+    color: var(--ink);
+  }
+  .btn-ghost:hover {
+    border-color: var(--muted);
+  }
+  .btn-sm {
+    height: 36px;
+    padding: 0 14px;
+    font-size: 0.875rem;
+  }
+  .field {
+    width: 100%;
+    height: 48px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 14px;
+    color: var(--ink);
+    font-size: 1rem;
+  }
+  .field:focus {
+    border-color: var(--a1);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--a1) 22%, transparent);
+  }
+  .field::placeholder {
+    color: color-mix(in oklab, var(--muted) 70%, transparent);
+  }
+  .label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+  }
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Live "thinking" dot for the active agent. */
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+.pulse {
+  animation: pulse 1.1s ease-in-out infinite;
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.rise-in {
+  animation: rise-in 0.35s ease-out both;
+}
+
+/* Print: a clean, ink-friendly copy of the final plan only. */
+.print-only {
+  display: none;
+}
+@media print {
+  html, body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  body::after,
+  .grain::after,
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-panel[hidden] {
+    display: block !important;
+  }
+  .card {
+    background: #fff !important;
+    border-color: #ccc !important;
+  }
+  * {
+    color: #111 !important;
+    box-shadow: none !important;
+  }
+}
