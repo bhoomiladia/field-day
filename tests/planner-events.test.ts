@@ -32,11 +32,21 @@ function streamOf(text: string, sizes: number[]): ReadableStream<Uint8Array> {
 
 describe("logEntryFor", () => {
   it("logs a status message under the agent that sent it", () => {
-    expect(logEntryFor({ type: "status", agent: "devil", message: "Checking" }, "INR")).toEqual({ agent: "devil", kind: "status", title: "Checking" });
+    expect(logEntryFor({ type: "status", agent: "devil", message: "Checking" }, "INR")).toEqual({
+      agent: "devil",
+      kind: "status",
+      title: "Checking",
+    });
   });
 
   it("counts serious issues separately when a review fails", () => {
-    const ev: AgentEvent = { type: "review", round: 1, issues: [issue("blocker"), issue("minor"), issue("minor")], passed: false, ruleChecks: 40 };
+    const ev: AgentEvent = {
+      type: "review",
+      round: 1,
+      issues: [issue("blocker"), issue("minor"), issue("minor")],
+      passed: false,
+      ruleChecks: 40,
+    };
     const e = logEntryFor(ev, "INR")!;
     expect(e.kind).toBe("flag");
     expect(e.title).toBe("Review 1: 3 issues to fix (1 serious) · 40 rule checks + AI review");
@@ -69,9 +79,13 @@ describe("logEntryFor", () => {
   });
 
   it("summarizes each deliverable in one line", () => {
-    expect(summarize("schedule", [{ start: "10:00", end: "11:00", title: "a", owner: "", notes: "" }], "INR")).toBe("schedule with 1 slot, 10:00–11:00");
-    expect(summarize("checklist", [], "INR")).toBe("checklist of 0 dated tasks");
-    expect(summarize("budget", { lines: [{ category: "Food", amount: 5, notes: "" }], reserve: 1 }, "INR")).toBe("budget split into 1 line + ₹1 reserve");
+    expect(summarize({ deliverable: "schedule", data: [{ start: "10:00", end: "11:00", title: "a", owner: "", notes: "" }] }, "INR")).toBe(
+      "schedule with 1 slot, 10:00–11:00",
+    );
+    expect(summarize({ deliverable: "checklist", data: [] }, "INR")).toBe("checklist of 0 dated tasks");
+    expect(summarize({ deliverable: "budget", data: { lines: [{ category: "Food", amount: 5, notes: "" }], reserve: 1 } }, "INR")).toBe(
+      "budget split into 1 line + ₹1 reserve",
+    );
   });
 });
 

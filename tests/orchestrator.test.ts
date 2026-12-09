@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runTrio, sanitizeBrief } from "@/lib/orchestrator";
-import { offlineAgents } from "@/lib/agents/offline";
+import { runTrio } from "@/lib/orchestrator";
 import type { AgentEvent, EventInput, FinalResult } from "@/lib/types";
 import { checkPlan } from "@/lib/validators";
 
@@ -28,7 +27,14 @@ describe("agent trio (offline agents)", () => {
 
   it("sends tight-budget work back and fixes it", async () => {
     // ₹30 per guest of food money: the reviewer should flag it and the budget gets revised.
-    const input: EventInput = { eventType: "College fest", date: "2027-02-14", budget: 20000, guests: 500, currency: "INR", notes: "outdoor on the main lawn" };
+    const input: EventInput = {
+      eventType: "College fest",
+      date: "2027-02-14",
+      budget: 20000,
+      guests: 500,
+      currency: "INR",
+      notes: "outdoor on the main lawn",
+    };
     const { events, final } = await run(input);
     expect(events.some((e) => e.type === "sendback")).toBe(true);
     expect(events.some((e) => e.type === "fixed")).toBe(true);
@@ -41,16 +47,5 @@ describe("agent trio (offline agents)", () => {
     const { final } = await run(input);
     const total = final.plan.budget.lines.reduce((s, l) => s + l.amount, 0) + final.plan.budget.reserve;
     expect(total).toBeLessThanOrEqual(input.budget);
-  });
-});
-
-describe("sanitizeBrief", () => {
-  it("repairs a malformed brief from the model", async () => {
-    const input: EventInput = { eventType: "Workshop", date: "2027-01-10", budget: 50000, guests: 50, currency: "INR" };
-    const fallback = await offlineAgents.mastermind(input, TODAY);
-    const b = sanitizeBrief({ startTime: "25:00", endTime: "nope", reservePercent: 90, steps: [] }, fallback);
-    expect(b.startTime).toBe(fallback.startTime);
-    expect(b.reservePercent).toBe(15);
-    expect(b.steps.map((s) => s.deliverable)).toEqual(["schedule", "budget", "checklist"]);
   });
 });

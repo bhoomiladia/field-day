@@ -28,7 +28,7 @@ describe("TtlCache (replays identical plan requests)", () => {
 describe("createRateLimiter (sliding window per IP)", () => {
   it("allows `limit` hits per window, then blocks until the window slides", () => {
     let t = 0;
-    const limited = createRateLimiter(2, 1000, () => t);
+    const limited = createRateLimiter({ limit: 2, windowMs: 1000, now: () => t });
     expect(limited("ip")).toBe(false);
     expect(limited("ip")).toBe(false);
     expect(limited("ip")).toBe(true);
@@ -39,7 +39,7 @@ describe("createRateLimiter (sliding window per IP)", () => {
 
   it("does not count rejected attempts, so retrying doesn't extend the block", () => {
     let t = 0;
-    const limited = createRateLimiter(1, 1000, () => t);
+    const limited = createRateLimiter({ limit: 1, windowMs: 1000, now: () => t });
     limited("ip");
     t = 500;
     expect(limited("ip")).toBe(true);

@@ -2,9 +2,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import AgentRoom, { type LogEntry } from "@/components/AgentRoom";
-import Planner from "@/components/Planner";
-import Results from "@/components/Results";
+import { AgentRoom } from "@/components/planner/agent-room";
+import { Planner } from "@/components/planner/planner";
+import type { LogEntry } from "@/components/planner/types";
+import { Results } from "@/components/results/results";
 import { runTrio } from "@/lib/orchestrator";
 import type { FinalResult } from "@/lib/types";
 
@@ -26,7 +27,13 @@ beforeAll(async () => {
 beforeEach(() => {
   // jsdom has no layout, so scrolling is a no-op here.
   Element.prototype.scrollIntoView = vi.fn();
-  Element.prototype.scrollTo = vi.fn() as unknown as Element["scrollTo"];
+  Element.prototype.scrollTo = vi.fn();
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
   localStorage.clear();
 });
 afterEach(() => {
@@ -43,17 +50,23 @@ describe("Results", () => {
   it("has keyboard tabs: arrow keys move selection and focus, and wrap around", () => {
     render(<Results result={result} fixes={[]} />);
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Schedule", "Budget", "Checklist", `Review log · ${result.issues.length}`, `Risks · ${result.risks.length}`]);
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "Schedule",
+      "Budget",
+      "Checklist",
+      `Review log · ${result.issues.length}`,
+      `Risks · ${result.risks.length}`,
+    ]);
     expect(tabs[0]).toHaveProperty("tabIndex", 0);
     expect(tabs[1]).toHaveProperty("tabIndex", -1); // roving tabindex: only the selected tab is in the tab order
 
-    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
-    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowRight" });
+    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tabs[1]);
     expect(screen.getByRole("tabpanel").id).toBe("panel-budget"); // hidden panels are out of the accessibility tree
 
-    fireEvent.keyDown(tabs[1], { key: "ArrowLeft" });
-    fireEvent.keyDown(tabs[0], { key: "ArrowLeft" });
+    fireEvent.keyDown(tabs[1]!, { key: "ArrowLeft" });
+    fireEvent.keyDown(tabs[0]!, { key: "ArrowLeft" });
     expect(document.activeElement).toBe(tabs[4]);
     expect(screen.getByRole("tabpanel").id).toBe("panel-risks");
   });
@@ -70,16 +83,39 @@ describe("Results", () => {
     render(<Results result={result} fixes={[]} />);
     fireEvent.click(screen.getByRole("tab", { name: "Checklist" }));
     const boxes = within(screen.getByRole("tabpanel")).getAllByRole("checkbox");
-    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[0]!);
     expect(screen.getByText(`1 of ${result.plan.checklist.length} done`)).toBeTruthy();
+    const first = result.plan.checklist[0]!;
     const saved = Object.entries(localStorage).find(([k]) => k.startsWith("field-day:"));
-    expect(saved?.[1]).toBe('{"0":true}');
+    expect(saved?.[1]).toBe(JSON.stringify({ [`${first.due}|${first.task}`]: true }));
   });
 
   it("traces each issue from flagged to fixed in the review log, next to the before → after changes", () => {
     const issues: FinalResult["issues"] = [
-      { id: "R-budget-reserve", deliverable: "budget", severity: "major", source: "rule", check: "budget-reserve", message: "Reserve is 2%.", fix: "Hold back 5%.", round: 1, status: "fixed", resolvedInRound: 2 },
-      { id: "A-1", deliverable: "checklist", severity: "minor", source: "ai", check: "rain-plan", message: "No rain cover.", fix: "Book a canopy.", round: 1, status: "risk-noted", note: "Still open" },
+      {
+        id: "R-budget-reserve",
+        deliverable: "budget",
+        severity: "major",
+        source: "rule",
+        check: "budget-reserve",
+        message: "Reserve is 2%.",
+        fix: "Hold back 5%.",
+        round: 1,
+        status: "fixed",
+        resolvedInRound: 2,
+      },
+      {
+        id: "A-1",
+        deliverable: "checklist",
+        severity: "minor",
+        source: "ai",
+        check: "rain-plan",
+        message: "No rain cover.",
+        fix: "Book a canopy.",
+        round: 1,
+        status: "risk-noted",
+        note: "Still open",
+      },
     ];
     render(<Results result={{ ...result, issues }} fixes={[{ round: 1, deliverable: "budget", changes: ["Reserve ₹500 → ₹1,250"] }]} />);
     fireEvent.click(screen.getByRole("tab", { name: "Review log · 2" }));
@@ -93,7 +129,9 @@ describe("Results", () => {
   });
 
   it("has no axe accessibility violations", async () => {
-    const { container } = render(<Results result={result} fixes={[{ round: 1, deliverable: "budget", changes: ["Food ₹10,000 → ₹9,000"] }]} />);
+    const { container } = render(
+      <Results result={result} fixes={[{ round: 1, deliverable: "budget", changes: ["Food ₹10,000 → ₹9,000"] }]} />,
+    );
     expect(await a11yViolations(container)).toEqual([]);
   });
 });
@@ -107,9 +145,11 @@ describe("AgentRoom", () => {
   it("announces new log entries politely, naming the agent for screen readers", () => {
     render(<AgentRoom log={log} active="devil" activity={{ devil: "Reviewing" }} phase="running" />);
     const list = screen.getByRole("list", { name: "Agent activity log" });
-    expect(list.getAttribute("aria-live")).toBe("polite");
-    expect(list.textContent).toContain("Examiner (Devil's Advocate):");
+    expect(list.getAttribute("tabindex")).toBe("0"); // the scrollable log is reachable by keyboard
+    expect(list.textContent).toContain("Examiner");
     expect(list.textContent).toContain("flagged");
+    // the latest milestone is read out once through a polite status region, naming the agent
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain("Examiner flagged: Review 1: 2 issues to fix");
     expect(document.querySelector('[aria-current="step"]')?.textContent).toContain("Reviewing");
   });
 
@@ -123,7 +163,9 @@ describe("Planner form", () => {
   const modeResponse = () => Response.json({ mode: "offline", provider: null, model: null });
 
   async function renderPlanner(post?: () => Response) {
-    const fetchMock = vi.fn((_url: string, init?: RequestInit) => Promise.resolve(init?.method === "POST" && post ? post() : modeResponse()));
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
+      Promise.resolve(init?.method === "POST" && post ? post() : modeResponse()),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const view = render(<Planner intro={<h1>Plan an event</h1>} />);
     await screen.findByText("Offline agents"); // the mode badge has loaded
@@ -148,13 +190,15 @@ describe("Planner form", () => {
   it("fills the form from an example", async () => {
     await renderPlanner();
     fireEvent.click(screen.getByRole("button", { name: "Birthday party" }));
-    expect((screen.getByLabelText("Event type") as HTMLInputElement).value).toBe("Birthday party");
-    expect((screen.getByLabelText("Guests") as HTMLInputElement).value).toBe("35");
-    expect((screen.getByLabelText("Total budget") as HTMLInputElement).value).toBe("25000");
+    expect(screen.getByLabelText<HTMLInputElement>("Event type").value).toBe("Birthday party");
+    expect(screen.getByLabelText<HTMLInputElement>("Guests").value).toBe("35");
+    expect(screen.getByLabelText<HTMLInputElement>("Total budget").value).toBe("25000");
   });
 
   it("marks the field named in a server-side validation error", async () => {
-    const { fetchMock } = await renderPlanner(() => Response.json({ error: "Guests should be between 1 and 100,000.", field: "guests" }, { status: 400 }));
+    const { fetchMock } = await renderPlanner(() =>
+      Response.json({ error: "Guests should be between 1 and 100,000.", field: "guests" }, { status: 400 }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Birthday party" }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Plan my event" })));
     expect((await screen.findByRole("alert")).textContent).toBe("Guests should be between 1 and 100,000.");

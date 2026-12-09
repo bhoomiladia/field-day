@@ -16,7 +16,10 @@ function post(body: unknown, headers: Record<string, string> = {}): Request {
 
 async function events(res: Response): Promise<AgentEvent[]> {
   const text = await res.text();
-  return text.trim().split("\n").map((l) => JSON.parse(l) as AgentEvent);
+  return text
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as AgentEvent);
 }
 
 const valid = (extra: Record<string, unknown> = {}) => ({
@@ -63,7 +66,7 @@ describe("POST /api/plan", () => {
     expect(res.headers.get("content-type")).toContain("application/x-ndjson");
     expect(res.headers.get("cache-control")).toBe("no-store");
     const ev = await events(res);
-    expect(ev[0].type).toBe("status");
+    expect(ev[0]?.type).toBe("status");
     expect(ev.some((e) => e.type === "brief")).toBe(true);
     expect(ev.some((e) => e.type === "review")).toBe(true);
     expect(ev.at(-1)?.type).toBe("final");

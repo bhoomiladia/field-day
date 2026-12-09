@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GenerateOptions } from "@/lib/schema";
+import type { GenerateOptions } from "@/lib/providers/client";
 
 // The Groq client keeps per-model token buckets at module level, so every test loads a fresh copy.
 async function loadGroq() {
   vi.resetModules();
-  return import("@/lib/groq");
+  return import("@/lib/providers/groq");
 }
 
 const opts: GenerateOptions = {
@@ -48,14 +48,14 @@ describe("groqJSON", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.groq.com/openai/v1/chat/completions");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-key");
-    expect(calls(fetchMock)[0].model).toBe("openai/gpt-oss-120b");
+    expect(calls(fetchMock)[0]!.model).toBe("openai/gpt-oss-120b");
   });
 
   it("asks gpt-oss models for strict JSON-schema output with low reasoning effort", async () => {
     const { groqJSON } = await loadGroq();
     fetchMock.mockResolvedValueOnce(ok('{"hi":"x"}'));
     await groqJSON(opts);
-    const body = calls(fetchMock)[0];
+    const body = calls(fetchMock)[0]!;
     expect((body.response_format as { type: string }).type).toBe("json_schema");
     expect(body.reasoning_effort).toBe("low");
     expect(body.max_completion_tokens).toBe(100);
@@ -68,10 +68,10 @@ describe("groqJSON", () => {
     expect(groqModels()).toEqual(["qwen/qwen3-32b"]);
     fetchMock.mockResolvedValueOnce(ok('{"hi":"x"}'));
     await groqJSON(opts);
-    const body = calls(fetchMock)[0];
+    const body = calls(fetchMock)[0]!;
     expect((body.response_format as { type: string }).type).toBe("json_object");
     expect(body.reasoning_effort).toBeUndefined();
-    const system = (body.messages as { role: string; content: string }[])[0].content;
+    const system = (body.messages as { role: string; content: string }[])[0]!.content;
     expect(system).toContain("JSON Schema");
   });
 
@@ -87,7 +87,9 @@ describe("groqJSON", () => {
   it("moves on to the other model when one returns an empty reply", async () => {
     const { groqJSON } = await loadGroq();
     fetchMock
-      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: "" }, finish_reason: "length" }] }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ choices: [{ message: { content: "" }, finish_reason: "length" }] }), { status: 200 }),
+      )
       .mockResolvedValueOnce(ok('{"hi":"ok"}'));
     await expect(groqJSON(opts)).resolves.toEqual({ hi: "ok" });
     expect(calls(fetchMock).map((b) => b.model)).toEqual(["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);

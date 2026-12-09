@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { activeModel, activeProvider, modelLabel } from "@/lib/llm";
+import { activeModel, activeProvider, modelLabel } from "@/lib/providers";
 
 afterEach(() => vi.unstubAllEnvs());
 
