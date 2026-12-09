@@ -19,7 +19,7 @@
 
 ## Contents
 
-[For reviewers](#for-reviewers) · [The challenge](#the-challenge) · [Meet the agents](#meet-the-agents) · [Try it in 60 seconds](#try-it-in-60-seconds) · [How it works](#how-it-works) · [Requirement coverage](#requirement-coverage) · [What makes it different](#what-makes-it-different) · [A real run](#a-real-run) · [Quality and safety](#quality-safety-and-accessibility) · [How it was built](#how-it-was-built-with-ai) · [Run it locally](#run-it-locally)
+[For reviewers](#for-reviewers) · [The challenge](#the-challenge) · [Meet the agents](#meet-the-agents) · [Try it in 60 seconds](#try-it-in-60-seconds) · [How it works](#how-it-works) · [Requirement coverage](#requirement-coverage) · [What makes it different](#what-makes-it-different) · [A real run](#a-real-run) · [Quality and safety](#quality-safety-and-accessibility) · [How it was built](#how-it-was-built-with-ai) · [Run it locally](#run-it-locally) · [License](#license)
 
 ## For reviewers
 
@@ -309,3 +309,7 @@ SECURITY.md          how to report a vulnerability, and what is in scope
 - ✅ Working: the full three-agent loop with live streaming, rule checks, AI review, send-back and re-verification, the budget and checklist guards, exports and the offline fallback.
 - ⚠️ Costs are model estimates, not live vendor quotes. Plans cover single-day events.
 - ⏱️ A plan takes about 20–90 seconds depending on Groq's per-minute token limits (the live run above took 19.8 s). The agent room shows progress the whole time.
+
+## License
+
+[MIT](LICENSE). Security issues: see [SECURITY.md](SECURITY.md).
