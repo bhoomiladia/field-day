@@ -1,10 +1,12 @@
 // Analyst (Workhorse): completes each step, and fixes work Examiner (Devil's Advocate) sends back.
-import type { Schema } from "@/lib/schema";
-import type { Brief, Deliverable, EventInput, Issue, Plan, Step } from "@/lib/types";
+import type { FixRequest, PlanContext } from "@/lib/agents/types";
 import { money } from "@/lib/format";
-import { MIN_RESERVE_PCT } from "@/lib/validators";
+import { RESERVE_PCT, minReserve } from "@/lib/limits";
+import type { Schema } from "@/lib/providers/client";
+import type { Deliverable, Step } from "@/lib/types";
 import { RULES, TEAM, briefBlock, eventBlock, planBlock } from "./shared";
 
+/** Workhorse's system prompt: its role and what good output looks like for each deliverable. */
 export const WORKHORSE_SYSTEM = `${TEAM}
 
 You are Analyst (the Workhorse), the one who does the work. Chair gives you one step at a time. Examiner checks your output afterwards with strict code checks, so be precise.
@@ -16,17 +18,20 @@ CHECKLIST: 8–20 concrete tasks, earliest first. Every due date is between toda
 
 ${RULES}`;
 
-export function workPrompt(step: Step, input: EventInput, brief: Brief, plan: Partial<Plan>, today: string): string {
+/** The user prompt for one step: the event, the brief, the work so far, and Chair's instructions. */
+export function workPrompt(step: Step, ctx: PlanContext): string {
+  const { input, brief } = ctx;
+  const target = Math.round((input.budget * brief.reservePercent) / 100);
   const exact =
     step.deliverable === "budget"
-      ? `\nTotal budget is ${money(input.budget, input.currency)}: lines + reserve must equal exactly ${input.budget}. Reserve should be about ${Math.round((input.budget * brief.reservePercent) / 100)}.`
+      ? `\nTotal budget is ${money(input.budget, input.currency)}: lines + reserve must equal exactly ${input.budget}. Reserve should be about ${target}.`
       : "";
-  return `${eventBlock(input, today)}
+  return `${eventBlock(ctx)}
 
 ${briefBlock(brief)}
 
 Work done so far:
-${planBlock(plan)}
+${planBlock(ctx.plan)}
 
 Your step (${step.id}): ${step.title}
 Instructions from Chair: ${step.instructions}${exact}
@@ -34,14 +39,15 @@ Instructions from Chair: ${step.instructions}${exact}
 Produce the ${step.deliverable.toUpperCase()}.`;
 }
 
-export function fixPrompt(deliverables: Deliverable[], issues: Issue[], input: EventInput, brief: Brief, plan: Plan, today: string): string {
+/** The user prompt for a fix pass: the full plan, the issues sent back, and the hard limits. */
+export function fixPrompt({ deliverables, issues }: FixRequest, ctx: PlanContext): string {
+  const { input, brief, plan } = ctx;
   const names = deliverables.map((d) => d.toUpperCase()).join(", ");
   const list = issues.map((i) => `- [${i.severity}] (${i.deliverable}) ${i.message} → Fix: ${i.fix}`).join("\n");
-  const minReserve = Math.ceil((input.budget * MIN_RESERVE_PCT) / 100);
   const exact = deliverables.includes("budget")
-    ? `\nReminder: budget lines + reserve must equal exactly ${input.budget}. The reserve is ${plan.budget.reserve} now and must stay at ${minReserve} or more: never remove it to pay for a fix.`
+    ? `\nReminder: budget lines + reserve must equal exactly ${input.budget}. The reserve is ${plan.budget.reserve} now and must stay at ${minReserve(input.budget)} or more: never remove it to pay for a fix.`
     : "";
-  return `${eventBlock(input, today)}
+  return `${eventBlock(ctx)}
 
 ${briefBlock(brief)}
 
@@ -51,38 +57,18 @@ ${planBlock(plan)}
 Examiner sent back your ${names} with these issues:
 ${list}
 
-Fix every issue above inside the hard limits: event hours ${brief.startTime}–${brief.endTime} (setup and cleanup included), total budget ${input.budget}, every due date on or before ${input.date}. These limits override any fix request: if an issue asks for more than the limits allow, do the best you can inside them. If a fix needs money, move it from another line or the reserve (keep the reserve at 5% or more) instead of going over.
+Fix every issue above inside the hard limits: event hours ${brief.startTime}–${brief.endTime} (setup and cleanup included), total budget ${input.budget}, every due date on or before ${input.date}. These limits override any fix request: if an issue asks for more than the limits allow, do the best you can inside them. If a fix needs money, move it from another line or the reserve (keep the reserve at ${RESERVE_PCT.min}% or more) instead of going over.
 Keep everything that was not flagged as it is.${exact}
 Return the complete corrected ${names}.`;
 }
 
-/** Response schema for a fix pass: only the deliverables that were sent back. */
-export function fixSchema(deliverables: Deliverable[]): Schema {
-  const properties: Record<string, Schema> = {};
-  for (const d of deliverables) properties[d] = d === "budget" ? budgetSchema : (WORKHORSE_SCHEMAS[d].properties!.items as Schema);
-  return { type: "OBJECT", properties, required: deliverables };
+/** A required-fields object schema with string properties. */
+function stringObject(fields: string[]): Schema {
+  return { type: "OBJECT", properties: Object.fromEntries(fields.map((f) => [f, { type: "STRING" }])), required: fields };
 }
 
-const scheduleSchema: Schema = {
-  type: "OBJECT",
-  properties: {
-    items: {
-      type: "ARRAY",
-      items: {
-        type: "OBJECT",
-        properties: {
-          start: { type: "STRING" },
-          end: { type: "STRING" },
-          title: { type: "STRING" },
-          owner: { type: "STRING" },
-          notes: { type: "STRING" },
-        },
-        required: ["start", "end", "title", "owner", "notes"],
-      },
-    },
-  },
-  required: ["items"],
-};
+const scheduleItemSchema = stringObject(["start", "end", "title", "owner", "notes"]);
+const checklistItemSchema = stringObject(["task", "due", "category", "owner"]);
 
 const budgetSchema: Schema = {
   type: "OBJECT",
@@ -91,11 +77,7 @@ const budgetSchema: Schema = {
       type: "ARRAY",
       items: {
         type: "OBJECT",
-        properties: {
-          category: { type: "STRING" },
-          amount: { type: "INTEGER" },
-          notes: { type: "STRING" },
-        },
+        properties: { category: { type: "STRING" }, amount: { type: "INTEGER" }, notes: { type: "STRING" } },
         required: ["category", "amount", "notes"],
       },
     },
@@ -104,28 +86,25 @@ const budgetSchema: Schema = {
   required: ["lines", "reserve"],
 };
 
-const checklistSchema: Schema = {
-  type: "OBJECT",
-  properties: {
-    items: {
-      type: "ARRAY",
-      items: {
-        type: "OBJECT",
-        properties: {
-          task: { type: "STRING" },
-          due: { type: "STRING" },
-          category: { type: "STRING" },
-          owner: { type: "STRING" },
-        },
-        required: ["task", "due", "category", "owner"],
-      },
-    },
-  },
-  required: ["items"],
+/** The list schema for schedule and checklist items, or the budget schema. */
+const PART_SCHEMAS: Record<Deliverable, Schema> = {
+  schedule: { type: "ARRAY", items: scheduleItemSchema },
+  budget: budgetSchema,
+  checklist: { type: "ARRAY", items: checklistItemSchema },
 };
 
+/** Response schemas for one step. Lists are wrapped as { items: [...] } because the APIs want an object at the top. */
 export const WORKHORSE_SCHEMAS: Record<Deliverable, Schema> = {
-  schedule: scheduleSchema,
+  schedule: { type: "OBJECT", properties: { items: PART_SCHEMAS.schedule }, required: ["items"] },
   budget: budgetSchema,
-  checklist: checklistSchema,
+  checklist: { type: "OBJECT", properties: { items: PART_SCHEMAS.checklist }, required: ["items"] },
 };
+
+/** Response schema for a fix pass: only the deliverables that were sent back, keyed by name. */
+export function fixSchema(deliverables: Deliverable[]): Schema {
+  return {
+    type: "OBJECT",
+    properties: Object.fromEntries(deliverables.map((d) => [d, PART_SCHEMAS[d]])),
+    required: deliverables,
+  };
+}

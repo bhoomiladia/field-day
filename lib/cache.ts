@@ -42,27 +42,50 @@ export class TtlCache<V> {
   }
 }
 
+/** Settings for {@link createRateLimiter}. */
+export interface RateLimitOptions {
+  /** Hits allowed per key in any window. */
+  limit: number;
+  windowMs: number;
+  /** Most keys tracked at once; past this, the least recently seen key is forgotten. Bounds memory under a flood of new keys. */
+  maxKeys?: number;
+  now?: () => number;
+}
+
+const DEFAULT_MAX_KEYS = 5000;
+
 /**
- * Sliding-window rate limiter: at most `limit` hits per key in any `windowMs`.
- * Rejected attempts are not counted, and idle keys are swept once per window so memory stays bounded.
+ * Sliding-window rate limiter: at most `limit` hits per key in any `windowMs`. Returns a function that
+ * records a hit for `key` and reports whether it is over the limit. Rejected attempts are not counted;
+ * idle keys are swept once per window and at most `maxKeys` keys are tracked, so memory stays bounded.
  */
-export function createRateLimiter(limit: number, windowMs: number, now: () => number = Date.now): (key: string) => boolean {
+export function createRateLimiter({
+  limit,
+  windowMs,
+  maxKeys = DEFAULT_MAX_KEYS,
+  now = Date.now,
+}: RateLimitOptions): (key: string) => boolean {
   const hits = new Map<string, number[]>();
   let lastSweep = now();
 
+  const sweep = (t: number) => {
+    for (const [k, times] of hits) if (t - (times.at(-1) ?? 0) >= windowMs) hits.delete(k);
+    lastSweep = t;
+  };
+
   return function isLimited(key: string): boolean {
     const t = now();
-    if (t - lastSweep >= windowMs) {
-      for (const [k, times] of hits) if (t - times[times.length - 1] >= windowMs) hits.delete(k);
-      lastSweep = t;
-    }
+    if (t - lastSweep >= windowMs) sweep(t);
     const recent = (hits.get(key) ?? []).filter((x) => t - x < windowMs);
-    if (recent.length >= limit) {
-      hits.set(key, recent);
-      return true;
-    }
-    recent.push(t);
+    const limited = recent.length >= limit;
+    if (!limited) recent.push(t);
+    hits.delete(key); // re-inserted, so Map order doubles as recency order
     hits.set(key, recent);
-    return false;
+    while (hits.size > maxKeys) {
+      const oldest = hits.keys().next().value;
+      if (oldest === undefined) break;
+      hits.delete(oldest);
+    }
+    return limited;
   };
 }
