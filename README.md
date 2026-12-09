@@ -7,7 +7,7 @@
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white">
   <img alt="Groq gpt-oss-120b" src="https://img.shields.io/badge/Groq-gpt--oss--120b-F55036">
-  <img alt="98 tests passing" src="https://img.shields.io/badge/tests-98%20passing-2ea44f?logo=vitest&logoColor=white">
+  <img alt="368 tests passing" src="https://img.shields.io/badge/tests-368%20passing-2ea44f?logo=vitest&logoColor=white">
   <img alt="Built at PromptWars 2026" src="https://img.shields.io/badge/PromptWars-9%20Dec%202026-6f42c1">
 </p>
 
@@ -205,7 +205,24 @@ What Examiner caught, and what Analyst changed:
 
 ## Quality, safety and accessibility
 
-- **Tests:** `npm test` runs 256 Vitest tests across 16 files (89% of lines covered, with the server, planner and results code all counted; `npm run test:coverage` prints the report and fails below the thresholds). Component tests render the planner form, the agent room and the results view in jsdom and run **axe** accessibility checks on each, including the form's error state. They also cover input validation (strict types, the prompt-injection guard and per-field errors), the Groq client (JSON-schema requests, switching models on a 429, stopping on a bad key), how model replies are cleaned up, every rule check, the budget guard (including a replay of a live run where a fix deleted the reserve), the checklist guard (modelled on a run where a fix lost the first-aid kit and rain tent), the safety repair, the full agent loop, the model-output normalizer (hostile and malformed replies), the calendar and text exports, the replay cache, the rate limiter, the stream reader (lines and multi-byte characters split across network chunks), the API route itself (bad JSON, oversized bodies, invalid input, the NDJSON stream, replays and the rate limit) and the landing page (nav anchors, images, link safety, WCAG colour contrast, heading order, the mobile menu and reduced motion, with axe). `npm run check` runs the format check, lint, typecheck, the tests with coverage thresholds and a dead-code check in one go; Vercel runs a full production build on every push.
+- **Tests:** `npm test` runs 368 Vitest tests across 24 files.
+  - **Coverage:** 99% of statements, 96% of branches, 99% of functions and 99% of lines, counting the server, planner and results code. `npm run test:coverage` prints the report and fails below the thresholds (99/95/99/99).
+  - **Agents and model clients:**
+    - The full agent loop, with model agents injected: per-step fallback when the model fails, the circuit breaker, the time budget, abort, AI issues capped and de-duplicated across rounds, reviewer verdicts, and the safety repair.
+    - The Groq client: JSON-schema requests, model switching on a 429, waiting for the rate-limit hint, stopping on a bad key, abort.
+    - The Gemini client: thinking settings, retries, empty replies.
+    - The model-output normalizer (hostile and malformed replies), every prompt (user text fenced as data, the limits quoted), and the offline agents.
+  - **Rules:** every rule check, the budget guard (including a replay of a live run where a fix deleted the reserve), the checklist guard (modelled on a run where a fix lost the first-aid kit and rain tent), and the safety repair.
+  - **API route:**
+    - Bad JSON, non-JSON content types (415), cross-site requests (403), oversized and chunked bodies (413), and invalid input.
+    - Limits: the rate limit (which a spoofed forwarding header can't dodge) and the in-flight limit (503).
+    - The NDJSON stream: replays, a failed run, and client disconnects.
+  - **Planner UI:**
+    - The run state (reducer and streaming hook: errors, stop, unmount).
+    - The form, the agent room, the results, the exports and the copy status.
+    - The 404 and error pages, all with **axe** checks.
+  - **Landing page:** nav anchors, images, link safety, WCAG colour contrast, heading order, the mobile menu and reduced motion, also with axe.
+  - **Checks and CI:** `npm run check` runs the format check, lint, typecheck, the tests with coverage thresholds and a dead-code check in one go. GitHub Actions runs it, a production dependency audit and a production build on every push and pull request.
 - **Efficiency:** an identical request within 15 minutes is replayed from an in-memory LRU cache with no new model calls, and replays don't count against the rate limit (useful when several people try the same example). Groq calls are routed by remaining tokens between two models. Replays are stored as the exact encoded NDJSON lines, so serving one does no JSON or UTF-8 work, and offline runs compute the brief once instead of twice. On the client, the results view is code-split and preloaded while the agents work, log rows are memoised, duplicate-issue matching builds each word set once per round instead of once per comparison, and reviewer verdicts are looked up in a map. On the landing page, images go through `next/image` (resized per screen, hero marked priority), the WebGL clouds load in their own client-only chunk, every animation loop pauses off screen and fonts are self-hosted. Measured from the production build: `/app` loads 256 KB of gzipped JavaScript up front (React DOM ≈70 KB, the landing kit's Motion library ≈75 KB, shared with the nav and footer); the results view is a separate 4 KB chunk fetched while the agents work.
 - **Security:**
   - **Keys:** the API key stays on the server. Model clients import `server-only`, so a client import fails the build.
@@ -218,6 +235,7 @@ What Examiner caught, and what Analyst changed:
   - **Disconnects:** a client that disconnects aborts the run and any model call in flight.
   - **Headers:** a full Content Security Policy (`default-src 'self'`, the no-nonce policy from the Next.js guide, so pages stay static), plus HSTS (preload), frame-ancestors, nosniff, referrer, permissions, and cross-origin opener and resource policies. No `X-Powered-By`.
   - **Links and storage:** external links open with `rel="noopener noreferrer"`. Nothing is written to disk or a database: finished plans stay only in server memory for 15 minutes so an identical request can be replayed.
+  - **Reporting:** see [SECURITY.md](SECURITY.md) for how to report a vulnerability privately.
 - **Accessibility:**
   - **Errors:** labelled inputs; errors announced with `role="alert"` and tied to their field (`aria-invalid` + `aria-describedby`), with focus moved to that field.
   - **Focus:** focus follows the run, moving to the agent room on submit, back to the button on Stop, to the error if a run fails, and to the plan when it arrives.
@@ -250,7 +268,7 @@ cd field-day
 npm install
 cp .env.example .env.local   # add your own GROQ_API_KEY (without one it runs on the offline agents)
 npm run dev                  # http://localhost:3000
-npm test                     # 98 tests
+npm test                     # 368 tests
 npm run test:coverage        # tests + coverage report
 npm run check                # format check + lint + typecheck + tests with coverage thresholds + dead-code check
 ```
@@ -268,7 +286,7 @@ Next.js 16 (App Router, streaming route handler) · React 19 · TypeScript · Ta
 ## Project structure
 
 ```
-app/                 landing (/), planner (/app, with an error boundary), layout, styles, /api/plan (streams agent events)
+app/                 landing (/), planner (/app), layout, error boundary, 404 page, styles, /api/plan (streams agent events)
 components/planner/  planner, form, agent room, run state (pure reducer + streaming hook), event → log text, mode badge
 components/results/  the checked plan and one file per tab: schedule, budget, checklist, review log, risks
 components/site/     landing: hero (painted hills, sun, WebGL clouds), nav, "a real run", agents, FAQ, footer, section transitions
@@ -279,9 +297,11 @@ lib/agents/          model-backed and offline versions of the three agents (one 
                      the offline event templates (run of show, budget split, hours) live apart from the agent logic
 lib/providers/       Groq and Gemini clients behind one generateJSON(); the provider contract (schemas, parsing, aborts)
 prompts/             Chair, Analyst and Examiner prompts + JSON response schemas
-tests/               Vitest suites: logic in Node, components (with axe) in jsdom
+tests/               Vitest suites, one per module: logic in Node, components (with axe) in jsdom
 docs/                screenshots used in this README, and the demo film plan (docs/demo/)
 public/brand/        hero landscape (2800 px + 1400 px)
+.github/workflows/   CI: dependency audit, npm run check, production build
+SECURITY.md          how to report a vulnerability, and what is in scope
 ```
 
 ## Status and limits
