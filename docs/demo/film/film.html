@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: "BSD"; src: url(assets/bsd.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Fig"; src: url(assets/fig.woff2) format("woff2"); font-weight: 300 900; }
+:root { --bg:#f3ebdf; --paper:#fbf6ee; --ink:#1f2a1f; --muted:#66695c; --green:#3e6b34; --sky:#8fb3c9; --sun:#ffc23d; --leaf:#9cc25a; --pine:#2d4a32; --red:#c4472f; --blue:#3c7ea6; --line:rgba(31,42,31,.14); }
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { width:1920px; height:1080px; overflow:hidden; background:var(--bg); }
+body { font-family:"Fig"; color:var(--ink); }
+#stage { position:absolute; inset:0; overflow:hidden; background:var(--bg); }
+.abs { position:absolute; }
+.d { font-family:"BSD"; font-weight:800; text-transform:uppercase; letter-spacing:-0.01em; line-height:.86; }
+.w { display:inline-block; will-change:transform,filter,opacity; }
+.grid { position:absolute; inset:0; background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px); background-size:80px 80px; opacity:.45; }
+.frame { position:absolute; width:1040px; height:780px; border-radius:6px; overflow:hidden; background:var(--paper); box-shadow:0 40px 100px -40px rgba(45,74,50,.55); border:1px solid var(--line); }
+.frame img { width:100%; height:100%; object-fit:cover; display:block; }
+.crop { position:absolute; width:28px; height:28px; border-color:var(--ink); opacity:.5; }
+.strip { position:absolute; top:56px; left:160px; display:flex; gap:44px; font-size:28px; color:#b3b0a4; }
+.strip b { font-weight:700; }
+.label { font-size:28px; font-weight:700; color:var(--green); }
+.body { font-size:40px; line-height:1.35; color:var(--muted); }
+.cloud { position:absolute; }
+.card { position:absolute; background:var(--paper); border:1px solid var(--line); border-radius:6px; box-shadow:0 30px 80px -40px rgba(45,74,50,.45); }
+.tag { display:inline-block; font-size:28px; font-weight:700; padding:8px 16px; border-radius:4px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+// ---------- helpers ----------
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lin=(t,a,b)=>clamp((t-a)/(b-a));
+const expo=x=>x>=1?1:1-Math.pow(2,-10*x);
+const io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const E=(t,a,d)=>expo(lin(t,a,a+d));
+const stage=document.getElementById('stage');
+const WIPE=()=>{ const bumps=(side)=>[[-120,300],[180,360],[520,320],[820,380]].map(([y,d])=>`<div style="position:absolute;${side}:-${d/2}px;top:${y}px;width:${d}px;height:${d}px;border-radius:50%;background:#fff"></div>`).join(''); return `<div style="position:relative;width:2600px;height:1080px;background:#fff">${bumps('left')}${bumps('right')}<div style="position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(to top,rgba(143,179,201,.35),transparent)"></div></div>`; };
+const CLOUD=(w,fill='#fff',shade='var(--sky)')=>`<svg viewBox="0 0 200 90" width="${w}"><path d="M30 80h140a24 24 0 0 0 2-48 34 34 0 0 0-64-14A28 28 0 0 0 62 34a24 24 0 0 0-32 46z" fill="${fill}"/><path d="M30 80h140a24 24 0 0 0 10-6H22a24 24 0 0 0 8 6z" fill="${shade}" opacity=".35"/></svg>`;
+function words(text, cls=''){ return text.split(' ').map(w=>`<span class="w ${cls}">${w}&nbsp;</span>`).join(''); }
+// blur-in words: start time s, 80ms apart
+function blurIn(el, t, s, gap=0.08){
+  [...el.querySelectorAll('.w')].forEach((w,i)=>{ const k=E(t,s+i*gap,0.35); w.style.opacity=k; w.style.filter=`blur(${(1-k)*6}px)`; w.style.transform=`translateY(${(1-k)*10}px)`; });
+}
+function blurOut(el,t,s){ const k=lin(t,s,s+0.25); el.style.opacity=1-k; el.style.filter=`blur(${k*6}px)`; }
+function letters(el,t,s,gap=0.07){ [...el.querySelectorAll('.l')].forEach((l,i)=>{ const k=E(t,s+i*gap,0.5); l.style.opacity=k; l.style.transform=`translateY(${(1-k)*60}px)`; l.style.filter=`blur(${(1-k)*8}px)`; }); }
+
+// ---------- footage ----------
+let FOOT=null;
+async function loadFoot(){ FOOT=await (await fetch('raw/index.json')).json(); }
+function footFrame(time){ const f=FOOT.frames; let lo=0,hi=f.length-1; while(lo<hi){const m=(lo+hi+1)>>1; if(f[m][0]<=time) lo=m; else hi=m-1;} return f[lo][1].replace('/home/claude/film/',''); }
+async function setFoot(img,time){ const src=footFrame(time); if(img.dataset.src!==src){ img.dataset.src=src; img.src=src; await img.decode().catch(()=>{}); } }
+
+// ---------- chapter frame block ----------
+function chapterHTML(n,title,body,side){
+  const fx= side==='right'? 800 : 80, tx= side==='right'? 160 : 1200;
+  const strip=['Brief','Plan','Review','Signed off'].map((s,i)=>`<span style="color:${i+1===n?'var(--ink)':'#b3b0a4'}"><b style="color:${i+1===n?'var(--green)':'inherit'}">0${i+1}</b> ${s}</span>`).join('');
+  return `<div class="grid"></div>
+  <div class="strip">${strip}</div>
+  <div class="abs" id="txt" style="left:${tx}px; top:300px; width:600px;">
+    <div class="label" id="lab">0${n}</div>
+    <div class="d" id="ttl" style="font-size:104px; margin-top:20px;">${words(title)}</div>
+    <div class="body" id="bdy" style="margin-top:34px;">${words(body)}</div>
+    <div id="extra" style="margin-top:36px;"></div>
+  </div>
+  <div class="frame" id="frm" style="left:${fx}px; top:180px;"><img id="foot"></div>
+  ${[[fx-18,162,'border-left:3px solid;border-top:3px solid'],[fx+1040-10,162,'border-right:3px solid;border-top:3px solid'],[fx-18,180+780-10,'border-left:3px solid;border-bottom:3px solid'],[fx+1040-10,180+780-10,'border-right:3px solid;border-bottom:3px solid']].map(([x,y,b])=>`<div class="crop" style="left:${x}px;top:${y}px;${b}"></div>`).join('')}
+  <div class="cloud" id="wipe">${WIPE()}</div>`;
+}
+function wipeCloud(t,dur,enter=true,exit=true){
+  const c=document.getElementById('wipe'); if(!c) return;
+  // covers the screen at the boundary: exits left in the first 0.6 s, enters from the right in the last 0.6 s
+  let x=3200;
+  if(exit && t<0.7) x=-340 - io(lin(t,0,0.7))*2900;
+  else if(enter && t>dur-0.7) x=2160 - io(lin(t,dur-0.7,dur))*2500;
+  c.style.transform=`translate(${x}px, 0px)`;
+}
+async function chapter(t,dur,cfg){
+  if(!stage.dataset.built){ stage.innerHTML=chapterHTML(cfg.n,cfg.title,cfg.body,cfg.side); stage.dataset.built=1; document.getElementById('extra').innerHTML=cfg.extra||''; }
+  blurIn(document.getElementById('ttl'),t,0.5); blurIn(document.getElementById('bdy'),t,1.0,0.05);
+  const lab=document.getElementById('lab'); const k=E(t,0.3,0.4); lab.style.opacity=k;
+  const frm=document.getElementById('frm'); const r=E(t,0.25,0.7);
+  frm.style.clipPath=`inset(${(1-r)*50}% ${(1-r)*50}% ${(1-r)*50}% ${(1-r)*50}% round 6px)`;
+  if(cfg.onT) cfg.onT(t);
+  await setFoot(document.getElementById('foot'), cfg.f0 + clamp(t,0,dur)*cfg.speed);
+  wipeCloud(t,dur,cfg.enter!==false,cfg.exit!==false);
+}
+
+// ---------- scenes ----------
+const M=()=>FOOT.marks;
+const SCENES={
+ hook:{dur:6, async render(t){
+   if(!stage.dataset.built){ stage.innerHTML=`<div class="grid"></div>
+     <div class="abs d" id="h1" style="left:0;right:0;top:150px;text-align:center;font-size:104px;">${words('Every event starts with a forecast.')}</div>
+     <div class="card" id="fc" style="left:660px;top:400px;width:600px;height:420px;padding:44px 52px;">
+       <div class="label" style="color:var(--muted)">Saturday</div>
+       <div class="d" style="font-size:88px;margin-top:14px;">Birthday on<br>the terrace</div>
+       <div class="body" style="margin-top:26px;">35 guests. ₹25,000.</div>
+       <div id="q" class="abs" style="right:44px;bottom:40px;width:130px;height:130px;border-radius:50%;border:4px dashed var(--muted);display:grid;place-items:center;font-family:BSD;font-weight:800;font-size:96px;color:var(--muted)">?</div>
+     </div>`; stage.dataset.built=1; }
+   blurIn(document.getElementById('h1'),t,0.4);
+   const fc=document.getElementById('fc'); const k=E(t,1.6,0.8); fc.style.opacity=k; fc.style.transform=`translateY(${(1-k)*40}px)`;
+   const q=document.getElementById('q'); q.style.transform=`rotate(${Math.sin(t*2)*6}deg)`;
+ }},
+ tension:{dur:9, async render(t){
+   if(!stage.dataset.built){
+     const items=[['Over budget.',200],['Clashing slots.',740],['No rain plan.',1280]];
+     stage.innerHTML=`<div class="grid"></div>`+items.map(([s,x],i)=>`<div class="abs" id="c${i}" style="left:${x}px;top:170px;width:460px;text-align:center;">${CLOUD(400,'#c9d3d6','#5d6b70')}<div class="d" style="font-size:72px;margin-top:20px;">${s}</div><div style="height:4px;background:var(--ink);margin:18px auto 0;width:0" class="rule"></div></div>`).join('')+
+     `<div class="abs d" id="find" style="left:0;right:0;top:700px;text-align:center;font-size:120px;">${words('You find out on the day.')}</div>`;
+     stage.dataset.built=1; }
+   [0,1,2].forEach(i=>{ const s=0.4+i*1.5; const k=E(t,s,0.7); const c=document.getElementById('c'+i); c.style.opacity=lin(t,s,s+0.2); c.style.transform=`translateY(${(1-k)*-260}px)`; c.querySelector('.rule').style.width=`${E(t,s+0.5,0.5)*240}px`; });
+   blurIn(document.getElementById('find'),t,5.2);
+   if(t>8.5){ const k=lin(t,8.5,9); stage.style.filter=`blur(${k*4}px)`; } else stage.style.filter='';
+ }},
+ reveal:{dur:10, async render(t){
+   if(!stage.dataset.built){ stage.innerHTML=`
+     <div class="abs" id="sky" style="inset:0;background:linear-gradient(to bottom,#9dbfd4,#c8d8df 45%,var(--bg) 80%)"></div>
+     <div class="abs" id="sun" style="left:1250px;top:520px;width:380px;height:380px;border-radius:50%;background:var(--sun)"></div>
+     <div class="abs" id="c1">${CLOUD(360)}</div><div class="abs" id="c2">${CLOUD(240)}</div><div class="abs" id="c3">${CLOUD(300)}</div>
+     <img class="abs" id="hills" src="assets/hills.webp" style="left:0;bottom:0;width:1920px;height:520px;object-fit:cover;object-position:top;-webkit-mask-image:linear-gradient(to bottom,#000 75%,transparent)">
+     <div class="abs d" id="wm" style="left:0;right:0;top:150px;text-align:center;font-size:230px;">${'Field Day'.split('').map(c=>`<span class="w l">${c===' '?'&nbsp;':c}</span>`).join('')}</div>
+     <div class="abs" id="tag" style="left:0;right:0;top:390px;text-align:center;font-size:52px;font-weight:600;">${words('Plans that hold, rain or shine.')}</div>
+     <div class="abs body" id="sub" style="left:0;right:0;top:470px;text-align:center;color:var(--ink);opacity:.75">${words('Three AI agents plan your event. One of them tries to break the plan.')}</div>`; stage.dataset.built=1; }
+   document.getElementById('sky').style.opacity=E(t,0,1.2);
+   const s=document.getElementById('sun'); const k=E(t,0.6,2.4); s.style.transform=`translateY(${(1-k)*420}px)`;
+   const h=document.getElementById('hills'); const hk=E(t,0.2,1.4); h.style.transform=`translateY(${(1-hk)*200}px)`;
+   [['c1',120,200,60],['c2',1500,150,-50],['c3',820,90,40]].forEach(([id,x,y,dr],i)=>{ const c=document.getElementById(id); c.style.transform=`translate(${x+dr*t}px,${y+Math.sin(t+i)*6}px)`; c.style.opacity=E(t,0.8+i*0.3,0.8); });
+   letters(document.getElementById('wm'),t,2.4);
+   blurIn(document.getElementById('tag'),t,3.6);
+   blurIn(document.getElementById('sub'),t,4.6,0.05);
+   const wipe=lin(t,9.3,10); stage.style.filter=''; document.getElementById('wm').style.opacity=1-wipe*0;
+   // hand-off: clouds drift in to cover for the chapter wipe
+   if(!document.getElementById('wipe')){ const d=document.createElement('div'); d.className='cloud'; d.id='wipe'; d.innerHTML=WIPE(); stage.appendChild(d); }
+   wipeCloud(t,10,true,false);
+ }},
+ ch1:{dur:13, async render(t){ await chapter(t,13,{n:1,side:'right',title:'Four details.',body:'Event, date, budget, guests. Pick an example or type your own.',f0:M().form-0.4,speed:(M().plan+1.2-(M().form-0.4))/13}); }},
+ ch2:{dur:12, async render(t){ await chapter(t,12,{n:2,side:'left',title:'Chair plans. Analyst builds.',body:'Hours, a 10% reserve and three steps. Then the schedule, budget and checklist, one by one.',f0:M().room+2.5,speed:1.0}); }},
+ ch3:{dur:16, async render(t){ await chapter(t,16,{n:3,side:'right',title:'Examiner pushes back.',body:'86 rule checks in code, then an AI risk review. Anything wrong goes back.',f0:M().room+14.5,speed:(M().signed+0.6-(M().room+14.5))/16,
+   extra:`<div id="tags" style="display:flex;flex-direction:column;gap:14px;align-items:flex-start">
+     <span class="tag" id="t1" style="background:#f6dcd4;color:var(--red)">Flagged: no rain plan</span>
+     <span class="tag" id="t2" style="background:#f6dcd4;color:var(--red)">Sent back to Analyst</span>
+     <span class="tag" id="t3" style="background:#dbe8d3;color:var(--green)">Fixed, checked again</span></div>`,
+   onT:t=>{ [['t1',4.2],['t2',6.8],['t3',10.5]].forEach(([id,s])=>{ const e=document.getElementById(id); const k=E(t,s,0.5); e.style.opacity=k; e.style.transform=`translateX(${(1-k)*-30}px)`; }); } }); }},
+ ch4:{dur:14, async render(t){ await chapter(t,14,{n:4,side:'left',title:'Signed off.',body:'A schedule, a budget that adds up to the rupee, a dated checklist and the full review log.',f0:M().results-0.5,speed:(M().end-(M().results-0.5))/14}); }},
+ payoff:{dur:9, async render(t){
+   if(!stage.dataset.built){ stage.innerHTML=`<div class="grid"></div>
+     <div class="abs d" id="h" style="left:0;right:0;top:120px;text-align:center;font-size:150px;">${words('Forecast: clear.')}</div>
+     <div class="abs" id="sun" style="left:880px;top:330px;width:160px;height:160px;border-radius:50%;background:var(--sun)"></div>
+     <div class="abs" style="left:0;right:0;top:580px;display:flex;justify-content:center;gap:120px;">
+       ${[['n1','rule checks run in code'],['n2','issue caught, and fixed'],['n3','held back for surprises']].map(([id,l])=>`<div style="text-align:center;width:420px"><div class="d" id="${id}" style="font-size:170px;">0</div><div class="body" style="font-size:34px;margin-top:10px">${l}</div></div>`).join('')}
+     </div><div class="cloud" id="wipe">${WIPE()}</div>`; stage.dataset.built=1; }
+   blurIn(document.getElementById('h'),t,0.9);
+   const s=document.getElementById('sun'); const k=E(t,0.6,0.9); s.style.transform=`scale(${k})`;
+   const n=(id,to,s,fmt)=>{ document.getElementById(id).textContent=fmt(Math.round(to*expo(lin(t,s,s+1.6)))); };
+   n('n1',264,2.2,v=>v); n('n2',1,3.0,v=>v); n('n3',2500,3.8,v=>'₹'+v.toLocaleString('en-IN'));
+   wipeCloud(t,9,false,true);
+ }},
+ end:{dur:8, async render(t){
+   if(!stage.dataset.built){ stage.innerHTML=`
+     <div class="abs" style="inset:0;background:linear-gradient(to bottom,#9dbfd4,#c8d8df 45%,var(--bg) 80%)"></div>
+     <div class="abs" id="sun" style="left:1300px;top:420px;width:420px;height:420px;border-radius:50%;background:var(--sun)"></div>
+     <div class="abs" id="c1">${CLOUD(320)}</div><div class="abs" id="c2">${CLOUD(220)}</div>
+     <img class="abs" src="assets/hills.webp" style="left:0;bottom:0;width:1920px;height:560px;object-fit:cover;object-position:top;-webkit-mask-image:linear-gradient(to bottom,#000 75%,transparent)">
+     <div class="abs d" id="wm" style="left:0;right:0;top:170px;text-align:center;font-size:200px;">Field Day</div>
+     <div class="abs" id="tag" style="left:0;right:0;top:380px;text-align:center;font-size:52px;font-weight:600;">${words('Plans that hold, rain or shine.')}</div>
+     <div class="abs body" id="sub" style="left:0;right:0;top:460px;text-align:center;color:var(--ink);opacity:.7;font-size:34px">${words('An AI event planner with a built-in skeptic. Built at PromptWars 2026.')}</div>`; stage.dataset.built=1; }
+   const wm=document.getElementById('wm'); const k=E(t,0.2,0.8); wm.style.opacity=k; wm.style.filter=`blur(${(1-k)*8}px)`;
+   blurIn(document.getElementById('tag'),t,0.9); blurIn(document.getElementById('sub'),t,1.6,0.05);
+   document.getElementById('sun').style.transform=`translateY(${-t*6}px)`;
+   document.getElementById('c1').style.transform=`translate(${180+t*20}px,120px)`; document.getElementById('c2').style.transform=`translate(${1500-t*16}px,90px)`;
+   stage.style.opacity = 1-lin(t,7.2,8);
+ }},
+};
+const ORDER=['hook','tension','reveal','ch1','ch2','ch3','ch4','payoff','end'];
+let current=null;
+window.render=async (name,t)=>{
+  if(!FOOT) await loadFoot();
+  if(current!==name){ current=name; stage.innerHTML=''; delete stage.dataset.built; stage.style.filter=''; stage.style.opacity=1; }
+  await SCENES[name].render(t);
+};
+window.durations=()=>Object.fromEntries(ORDER.map(k=>[k,SCENES[k].dur]));
+</script>
+</body>
+</html>
