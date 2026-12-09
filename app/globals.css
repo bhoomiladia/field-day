@@ -4,16 +4,16 @@
 @import "@fontsource-variable/jetbrains-mono";
 
 /* ------------------------------------------------------------------
-   THEMES — three design directions. Switch with <html data-theme="...">
-   or the floating switcher. Tweak hex values here to rebrand.
+   Theme: beige paper and the hero landscape (hill green, sky blue, sun
+   yellow, leaf, pine). Text colours are checked for WCAG AA contrast
+   against every surface in tests/landing.test.ts.
 ------------------------------------------------------------------- */
 :root {
-  /* beige paper + the hero landscape: hill green, sky blue, sun yellow, leaf, pine */
   --bg: #f3ebdf;
   --bg-2: #fbf6ee;
   --bg-3: #e9dfcf;
   --ink: #1f2a1f;
-  --muted: #66695c;
+  --muted: #5e6154;
   --line: rgba(31, 42, 31, 0.14);
   --a1: #3e6b34;
   --a2: #8fb3c9;
@@ -21,15 +21,15 @@
   --a4: #9cc25a;
   --a5: #2d4a32;
   --on-a1: #fbf6ee;
-  --font-display: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
-  --font-body: "Figtree Variable", system-ui, sans-serif;
+  --display-font: "Big Shoulders Display Variable", "Arial Narrow", sans-serif;
+  --body-font: "Figtree Variable", system-ui, sans-serif;
   --display-tracking: -0.01em;
   --display-weight: 800;
   --display-leading: 0.86;
   --display-case: uppercase;
+  /* Weight range of the kinetic headline's cursor effect. */
   --kin-min: 500;
   --kin-max: 900;
-  --glow: 0.45;
   color-scheme: light;
 }
 
@@ -53,52 +53,42 @@
   --color-paper: var(--ink);
   --color-ash: var(--muted);
   --color-grass: var(--a1);
-  --color-sky: #3c7ea6;
-  --color-rise: #2f8a4a;
-  --color-fall: #c4472f;
-  --color-amber: #a8741a;
-  --color-mastermind: #3c7ea6;
+  --color-sky: #306584;
+  --color-rise: #256d3b;
+  --color-fall: #a63c27;
+  --color-amber: #805814;
+  --color-mastermind: #306584;
   --color-workhorse: #3e6b34;
-  --color-devil: #c4472f;
+  --color-devil: #a63c27;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-  --font-display: var(--font-display);
-  --font-sans: var(--font-body);
+  --font-display: var(--display-font);
+  --font-sans: var(--body-font);
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-marquee: marquee var(--marquee-duration, 40s) linear infinite;
-  --animate-marquee-reverse: marquee var(--marquee-duration, 40s) linear infinite reverse;
-  --animate-spin-slow: spin 14s linear infinite;
-  --animate-beam: beam 6s linear infinite;
-  --animate-shine: shine 4s linear infinite;
+  --container-site: 1240px;
 }
 
-@keyframes marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(calc(-50% - var(--marquee-gap, 2rem) / 2)); }
+/* The landing page's content column. */
+@utility site-container {
+  width: 100%;
+  max-width: var(--container-site);
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+  @media (width >= 48rem) {
+    padding-inline: 2rem;
+  }
 }
-@keyframes beam {
-  to { offset-distance: 100%; }
-}
-@keyframes shine {
-  from { background-position: 200% center; }
-  to { background-position: -200% center; }
-}
-@keyframes float-a {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33% { transform: translate(8%, -6%) scale(1.08); }
-  66% { transform: translate(-6%, 5%) scale(0.95); }
-}
-@keyframes float-b {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(-10%, -8%) scale(1.12); }
+
+/* Size of the landing page's section headings. */
+@utility section-title {
+  font-size: clamp(2.2rem, 4.6vw, 4.2rem);
 }
 
 html {
   background: var(--bg);
   color: var(--ink);
-  transition: background-color 0.5s ease, color 0.5s ease;
 }
 body {
-  font-family: var(--font-body);
+  font-family: var(--body-font);
   font-feature-settings: "ss01", "cv11";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -110,17 +100,12 @@ body {
 
 /* Display type */
 .display {
-  font-family: var(--font-display);
+  font-family: var(--display-font);
   font-weight: var(--display-weight);
   letter-spacing: var(--display-tracking);
   line-height: var(--display-leading, 0.95);
   text-transform: var(--display-case, none);
 }
-
-/* Lenis */
-html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
 
 /* Grain overlay for depth */
 .grain::after {
@@ -148,10 +133,31 @@ html.lenis, html.lenis body { height: auto; }
   border-radius: 6px;
 }
 
+/* Graphic clouds (components/site/transitions.tsx): fade in, then float sideways and bob.
+   Transform-only, so it runs on the compositor; the reduced-motion rule below stops it. */
+@keyframes cloud-in {
+  from {
+    opacity: 0;
+    translate: -30px 0;
+  }
+}
+@keyframes cloud-float {
+  50% {
+    translate: var(--drift, 40px) -6px;
+  }
+}
+.cloud-float {
+  animation:
+    cloud-in 1.2s ease-out var(--float-delay, 0s) both,
+    cloud-float var(--float-duration, 20s) ease-in-out calc(var(--float-delay, 0s) + 1.2s) infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.001ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
@@ -209,7 +215,12 @@ html.lenis, html.lenis body { height: auto; }
     padding: 0 20px;
     border-radius: 4px;
     font-weight: 500;
-    transition: background-color 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s;
+    transition:
+      background-color 0.15s,
+      color 0.15s,
+      border-color 0.15s,
+      opacity 0.15s,
+      transform 0.15s;
     white-space: nowrap;
     cursor: pointer;
   }
@@ -250,10 +261,11 @@ html.lenis, html.lenis body { height: auto; }
     color: var(--ink);
     font-size: 1rem;
   }
+  /* A solid 2px ring in --a1 (at least 4.7:1 on every page surface), so focus is visible without the outline. */
   .field:focus {
     border-color: var(--a1);
     outline: none;
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--a1) 22%, transparent);
+    box-shadow: 0 0 0 2px var(--a1);
   }
   .field::placeholder {
     color: color-mix(in oklab, var(--muted) 70%, transparent);
@@ -285,15 +297,28 @@ html.lenis, html.lenis body { height: auto; }
 
 /* Live "thinking" dot for the active agent. */
 @keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.8); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
 }
 .pulse {
   animation: pulse 1.1s ease-in-out infinite;
 }
 @keyframes rise-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .rise-in {
   animation: rise-in 0.35s ease-out both;
@@ -304,7 +329,8 @@ html.lenis, html.lenis body { height: auto; }
   display: none;
 }
 @media print {
-  html, body {
+  html,
+  body {
     background: #fff !important;
     color: #111 !important;
   }

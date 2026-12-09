@@ -1,56 +1,93 @@
 "use client";
 
 /**
- * A real run, manifesto, the three agents and the stats.
+ * The landing story: a recorded run, the manifesto, the three agents and the numbers from that run.
  * Pinned sections stay still on screen; scrolling only drives their animation.
  */
 import { useRef, type ReactNode } from "react";
-import { motion, useScroll, useTransform, useSpring, type MotionValue } from "motion/react";
-import clsx from "clsx";
+import { motion, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
+import { AGENT_META } from "@/lib/agent-meta";
 import { site } from "@/lib/landing";
+import type { AgentName } from "@/lib/types";
 import { AgentReplay } from "../agent-replay";
-import { Reveal } from "../ui/primitives";
+import { EASE_OUT_EXPO, useScrollTransform } from "../motion";
+import { INK, MUTED } from "../palette";
 import { ParallaxShapes } from "../transitions";
+import { Reveal } from "../ui/primitives";
 
-export function SectionHead({ title, sub, className }: { title: ReactNode; sub?: string; className?: string }) {
+/** A section heading with a side note, both revealed on scroll. */
+function SectionHead({ title, sub }: { title: string; sub: string }) {
   return (
-    <div className={clsx("mb-14 grid gap-5 md:grid-cols-12 md:items-end", className)}>
-      <Reveal className="md:col-span-7"><h2 className="display text-[clamp(2.2rem,4.6vw,4.2rem)]">{title}</h2></Reveal>
-      {sub && <Reveal delay={0.1} className="md:col-span-4 md:col-start-9"><p className="text-lg leading-relaxed text-muted">{sub}</p></Reveal>}
+    <div className="mb-14 grid gap-5 md:grid-cols-12 md:items-end">
+      <Reveal className="md:col-span-7">
+        <h2 className="display section-title">{title}</h2>
+      </Reveal>
+      <Reveal delay={0.1} className="md:col-span-4 md:col-start-9">
+        <p className="text-lg leading-relaxed text-muted">{sub}</p>
+      </Reveal>
     </div>
   );
 }
 
 /* ---------------- A real run (#run): the recorded agent room tilts flat as it scrolls into view ---------------- */
+
+/** "A real run" (#run): the recorded agent room, tilting flat as it scrolls into view. */
 export function Showcase() {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "center center"] });
   const p = useSpring(scrollYProgress, { stiffness: 90, damping: 24 });
-  const rotateX = useTransform(p, [0, 1], [30, 0]);
-  const scale = useTransform(p, [0, 1], [0.84, 1]);
-  const y = useTransform(p, [0, 1], [80, 0]);
+  const rotateX = useScrollTransform(p, [0, 1], [30, 0], 0);
+  const scale = useScrollTransform(p, [0, 1], [0.84, 1], 1);
+  const y = useScrollTransform(p, [0, 1], [80, 0], 0);
   return (
-    <section id="run" ref={ref} className="relative scroll-mt-24 px-5 pb-24 pt-10 md:px-8" style={{ perspective: 1400 }}>
+    <section id="run" ref={ref} aria-label="A real run" className="relative scroll-mt-24 px-5 pt-10 pb-24 [perspective:1400px] md:px-8">
       <motion.div style={{ rotateX, scale, y, transformOrigin: "50% 0%" }} className="mx-auto w-full max-w-[1080px]">
         <AgentReplay />
       </motion.div>
-      <p className="mt-6 text-center text-muted">A real run: an 8-year-old&apos;s terrace birthday, 35 guests, ₹25,000.</p>
+      <p className="mt-6 text-center text-muted">{site.run.caption}</p>
     </section>
   );
 }
 
-/* ---------------- Manifesto (pinned): text stays put, words go from grey to ink as you scroll ---------------- */
+/* ---------------- Manifesto (pinned): words go from grey to ink as you scroll ---------------- */
+
+interface ManifestoWord {
+  id: string;
+  text: string;
+  /** The slice of the section's scroll progress over which this word darkens. */
+  range: [number, number];
+}
+
+/** The manifesto's words. The text is fixed, so a word's position is its identity. */
+function manifestoWords(text: string): ManifestoWord[] {
+  const words = text.split(" ");
+  const share = 0.85 / words.length;
+  return words.map((word, n) => ({ id: `${n}-${word}`, text: word, range: [n * share, (n + 1) * share] }));
+}
+
+const MANIFESTO = manifestoWords(site.manifesto);
+
+/** One manifesto word; its colour (not its opacity) follows the scroll, so it is readable at every step. */
+function Word({ word, progress }: { word: ManifestoWord; progress: MotionValue<number> }) {
+  const color = useScrollTransform(progress, word.range, [MUTED, INK], INK);
+  return (
+    <motion.span style={{ color }} className="mr-[0.25em] inline-block">
+      {word.text}
+    </motion.span>
+  );
+}
+
+/** The manifesto, pinned while its words darken one by one. */
 export function Manifesto() {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
-  const words = site.manifesto.split(" ");
   return (
     <section ref={ref} className="relative h-[280vh]">
       <ParallaxShapes variant={2} progress={scrollYProgress} className="sticky top-0 flex h-[100svh] items-center">
-        <div className="mx-auto w-full max-w-[1240px] px-5 md:px-8">
+        <div className="site-container">
           <p className="display max-w-[20ch] text-[clamp(2rem,4.2vw,3.8rem)] leading-[1.02]">
-            {words.map((w, i) => (
-              <Word key={i} p={scrollYProgress} range={[(i / words.length) * 0.85, ((i + 1) / words.length) * 0.85]}>{w}</Word>
+            {MANIFESTO.map((word) => (
+              <Word key={word.id} word={word} progress={scrollYProgress} />
             ))}
           </p>
         </div>
@@ -58,34 +95,92 @@ export function Manifesto() {
     </section>
   );
 }
-function Word({ children, p, range }: { children: string; p: MotionValue<number>; range: [number, number] }) {
-  const opacity = useTransform(p, range, [0.16, 1]);
-  return <motion.span style={{ opacity }} className="mr-[0.25em] inline-block">{children}</motion.span>;
+
+/* ---------------- Features (#how): one row per agent ---------------- */
+
+const HILL = <path d="M0 60 C20 30 40 28 60 44 C75 56 90 40 120 60 Z" fill="var(--a1)" />;
+const BACK_HILL = <path d="M0 60 C25 38 50 34 80 48 C95 54 105 44 120 50 L120 60 Z" fill="var(--a4)" />;
+
+/** A small cloud for the motifs. */
+function MotifCloud({ x, y, s }: { x: number; y: number; s: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      <path d="M8 20h34a8 8 0 0 0 0-16 11 11 0 0 0-20-4 9 9 0 0 0-14 7 7 7 0 0 0 0 13z" fill="#fff" stroke="var(--line)" />
+    </g>
+  );
 }
 
-/* ---------------- Features: a calm list on the paper band, each with a small landscape motif ---------------- */
+/** A tiny scene from the hero for each agent: sun over hills, clouds, and a sunrise. */
+const MOTIFS: Record<AgentName, ReactNode> = {
+  mastermind: (
+    <>
+      {BACK_HILL}
+      <circle cx="78" cy="34" r="14" fill="var(--a3)" />
+      {HILL}
+    </>
+  ),
+  workhorse: (
+    <>
+      <MotifCloud x={18} y={14} s={1.4} />
+      <MotifCloud x={64} y={30} s={0.9} />
+    </>
+  ),
+  devil: (
+    <>
+      <motion.circle
+        cx="60"
+        cy="58"
+        r="20"
+        fill="var(--a3)"
+        initial={{ cy: 70 }}
+        whileInView={{ cy: 46 }}
+        viewport={{ once: true }}
+        transition={{ duration: 1.4 }}
+      />
+      {BACK_HILL}
+      {HILL}
+    </>
+  ),
+};
+
+/** One agent's row: its motif, role and headline, and what it does. */
+function FeatureRow({ agent, title, order }: { agent: AgentName; title: string; order: number }) {
+  const meta = AGENT_META[agent];
+  return (
+    <motion.li
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "0px 0px -10% 0px" }}
+      transition={{ duration: 0.8, delay: order * 0.05, ease: EASE_OUT_EXPO }}
+      className="group grid items-center gap-4 border-b border-line py-8 md:grid-cols-12 md:gap-8"
+    >
+      <div className="md:col-span-2">
+        <svg
+          viewBox="0 0 120 60"
+          className="h-16 w-32 overflow-visible transition-transform duration-500 ease-out-expo group-hover:-translate-y-1"
+          aria-hidden
+        >
+          {MOTIFS[agent]}
+        </svg>
+      </div>
+      <div className="transition-transform duration-500 ease-out-expo group-hover:translate-x-3 md:col-span-6">
+        <p className="text-sm text-muted">{meta.alias}</p>
+        <h3 className="display text-[clamp(2rem,4vw,3.4rem)]">{title}</h3>
+      </div>
+      <p className="max-w-[40ch] text-lg text-muted md:col-span-4">{meta.body}</p>
+    </motion.li>
+  );
+}
+
+/** "How it works" (#how): a calm list of the three agents on the paper band. */
 export function Features() {
   return (
     <section id="how" className="scroll-mt-16 bg-bg-2">
-      <ParallaxShapes variant={0} className="mx-auto max-w-[1240px] px-5 py-20 md:px-8 md:py-24">
-        <SectionHead title="Three agents. One plan that holds." sub="A single AI grades its own homework. Field Day splits the job, so one agent's only work is finding what's wrong." />
+      <ParallaxShapes variant={0} className="relative site-container py-20 md:py-24">
+        <SectionHead title={site.featuresIntro.title} sub={site.featuresIntro.sub} />
         <ul className="border-t border-line">
-          {site.features.map((f, i) => (
-            <motion.li
-              key={f.title}
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "0px 0px -10% 0px" }}
-              transition={{ duration: 0.8, delay: i * 0.05, ease: [0.22, 1, 0.36, 1] }}
-              className="group grid items-center gap-4 border-b border-line py-8 md:grid-cols-12 md:gap-8"
-            >
-              <div className="md:col-span-2"><Motif i={i} /></div>
-              <div className="transition-transform duration-500 ease-out-expo group-hover:translate-x-3 md:col-span-6">
-                <p className="text-sm text-muted">{f.role}</p>
-                <h3 className="display text-[clamp(2rem,4vw,3.4rem)]">{f.title}</h3>
-              </div>
-              <p className="max-w-[40ch] text-lg text-muted md:col-span-4">{f.body}</p>
-            </motion.li>
+          {site.features.map((f, order) => (
+            <FeatureRow key={f.agent} agent={f.agent} title={f.title} order={order} />
           ))}
         </ul>
       </ParallaxShapes>
@@ -93,58 +188,53 @@ export function Features() {
   );
 }
 
-/* tiny scenes from the hero: sun over hills, cloud, sunrise, hills, sun and cloud */
-function Motif({ i }: { i: number }) {
-  const hill = <path d="M0 60 C20 30 40 28 60 44 C75 56 90 40 120 60 Z" fill="var(--a1)" />;
-  const back = <path d="M0 60 C25 38 50 34 80 48 C95 54 105 44 120 50 L120 60 Z" fill="var(--a4)" />;
-  const cloud = (x: number, y: number, s = 1) => (
-    <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <path d="M8 20h34a8 8 0 0 0 0-16 11 11 0 0 0-20-4 9 9 0 0 0-14 7 7 7 0 0 0 0 13z" fill="#fff" stroke="var(--line)" />
-    </g>
-  );
-  const scenes = [
-    <>{back}<circle cx="78" cy="34" r="14" fill="var(--a3)" />{hill}</>,
-    <>{cloud(18, 14, 1.4)}{cloud(64, 30, 0.9)}</>,
-    <><motion.circle cx="60" cy="58" r="20" fill="var(--a3)" initial={{ cy: 70 }} whileInView={{ cy: 46 }} viewport={{ once: true }} transition={{ duration: 1.4 }} />{back}{hill}</>,
-    <>{back}{hill}<path d="M30 60 l6 -14 l6 14 z M44 60 l5 -11 l5 11 z" fill="var(--a5)" /></>,
-    <><circle cx="40" cy="30" r="15" fill="var(--a3)" />{cloud(46, 24, 1.1)}</>,
-  ];
+/* ---------------- Stats: numbers count up as the row scrolls through the screen ---------------- */
+
+/** A number that counts up with the scroll (shown in full for reduced motion and to screen readers). */
+function ScrubNumber({
+  progress,
+  range,
+  to,
+  suffix,
+}: {
+  progress: MotionValue<number>;
+  range: [number, number];
+  to: number;
+  suffix: string;
+}) {
+  const value = useScrollTransform(progress, range, [0, to], to);
+  const text = useTransform(value, (x) => `${Math.round(x).toLocaleString("en-IN")}${suffix}`);
   return (
-    <svg viewBox="0 0 120 60" className="h-16 w-32 overflow-visible transition-transform duration-500 ease-out-expo group-hover:-translate-y-1" aria-hidden>
-      {scenes[i % scenes.length]}
-    </svg>
+    <>
+      <span className="sr-only">
+        {to.toLocaleString("en-IN")}
+        {suffix}
+      </span>
+      <motion.span aria-hidden className="display block text-6xl tabular-nums md:text-7xl">
+        {text}
+      </motion.span>
+    </>
   );
 }
 
-/* ---------------- Stats: numbers count up as the row scrolls through the screen ---------------- */
+/** The numbers from the recorded birthday run. */
 export function Stats() {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start 90%", "center 45%"] });
   const p = useSpring(scrollYProgress, { stiffness: 80, damping: 22 });
-  // Replace site.stats with your real demo numbers.
   return (
     <section ref={ref}>
-      <ParallaxShapes variant={1} className="mx-auto w-full max-w-[1240px] px-5 py-24 md:px-8">
-        <h2 className="display mb-12 max-w-[18ch] text-[clamp(2.2rem,4.6vw,4.2rem)]">From that birthday run</h2>
+      <ParallaxShapes variant={1} className="relative site-container py-24">
+        <h2 className="display mb-12 max-w-[18ch] section-title">{site.run.statsTitle}</h2>
         <div className="grid gap-px overflow-hidden rounded-[6px] border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-          {site.stats.map((s, i) => (
+          {site.stats.map((s, order) => (
             <div key={s.label} className="bg-bg-2 p-8">
-              <ScrubNumber p={p} range={[i * 0.1, 0.6 + i * 0.1]} to={s.value} decimals={0} suffix={s.suffix} />
+              <ScrubNumber progress={p} range={[order * 0.1, 0.6 + order * 0.1]} to={s.value} suffix={s.suffix} />
               <p className="mt-3 text-muted">{s.label}</p>
             </div>
           ))}
         </div>
       </ParallaxShapes>
     </section>
-  );
-}
-function ScrubNumber({ p, range, to, decimals, suffix }: { p: MotionValue<number>; range: [number, number]; to: number; decimals: number; suffix: string }) {
-  const v = useTransform(p, range, [0, to], { clamp: true });
-  const text = useTransform(v, (x) => x.toLocaleString("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) + suffix);
-  return (
-    <>
-      <span className="sr-only">{to.toLocaleString("en-IN")}{suffix}</span>
-      <motion.span aria-hidden className="display block text-6xl tabular-nums md:text-7xl">{text}</motion.span>
-    </>
   );
 }

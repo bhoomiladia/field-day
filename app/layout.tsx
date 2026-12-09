@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#f3ebdf" };
 
+/** The root layout: page background, the skip link and the global motion settings. */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
@@ -25,9 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#content" className="skip-link">
           Skip to content
         </a>
-        <Providers>
-          {children}
-        </Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

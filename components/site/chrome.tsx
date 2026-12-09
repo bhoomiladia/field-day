@@ -1,142 +1,195 @@
 "use client";
 
-/** Page chrome: scroll progress, preloader and the navbar. */
-import { useEffect, useState } from "react";
+/** Page chrome: the scroll progress bar and the floating navbar with its mobile menu. */
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
-import {
-  AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, animate,
-} from "motion/react";
+import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring } from "motion/react";
 import { Menu, X } from "lucide-react";
 import clsx from "clsx";
-import { site } from "@/lib/landing";
-import { linkProps } from "@/lib/links";
+import { site, type NavLink } from "@/lib/landing";
+import { EASE_IN_OUT, EASE_OUT_EXPO } from "./motion";
 import { Button } from "./ui/primitives";
+import { SiteLink } from "./ui/site-link";
 
 /* ---------------- Scroll progress bar ---------------- */
+
+/** A thin bar along the top of the window that fills as the page scrolls. */
 export function ScrollProgress() {
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 120, damping: 30 });
-  return <motion.div className="fixed inset-x-0 top-0 z-[70] h-[3px] origin-left bg-gradient-to-r from-a1 via-a2 to-a3" style={{ scaleX }} />;
-}
-
-/* ---------------- Preloader (counter then curtain) ---------------- */
-export function Preloader() {
-  const [done, setDone] = useState(!site.showPreloader);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (done) return;
-    let seen = false;
-    try { seen = sessionStorage.getItem("lp-loaded") === "1"; } catch {}
-    if (seen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDone(true);
-      return;
-    }
-    const c = animate(0, 100, { duration: 1.6, ease: [0.65, 0, 0.35, 1], onUpdate: (v) => setN(Math.round(v)), onComplete: () => {
-      try { sessionStorage.setItem("lp-loaded", "1"); } catch {}
-      setTimeout(() => setDone(true), 150);
-    } });
-    return () => c.stop();
-  }, [done]);
-
   return (
-    <AnimatePresence>
-      {!done && (
-        <motion.div
-          className="fixed inset-0 z-[200] flex flex-col justify-between bg-a1 p-6 text-on-a1 md:p-10"
-          exit={{ clipPath: "inset(0 0 100% 0)" }}
-          initial={{ clipPath: "inset(0 0 0% 0)" }}
-          transition={{ duration: 0.9, ease: [0.76, 0, 0.24, 1] }}
-        >
-          <span className="display text-2xl">{site.name}</span>
-          <div className="flex items-end justify-between">
-            <span className="max-w-[14rem] text-sm opacity-80">{site.description}</span>
-            <span className="display text-[22vw] leading-[0.8] tabular-nums md:text-[16vw]">{n}</span>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <motion.div
+      className="fixed inset-x-0 top-0 z-[70] h-[3px] origin-left bg-gradient-to-r from-a1 via-a2 to-a3"
+      style={{ scaleX }}
+      aria-hidden
+    />
   );
 }
 
-/* ---------------- Navbar (floating pill, hides on scroll down) ---------------- */
-type NavLink = { label: string; href: string };
+/* ---------------- Navbar ---------------- */
 
-/** Floating nav. The planner page passes its own links and button. */
-export function Navbar({ links = site.nav, cta = site.hero.primaryCta, secondary = site.navSecondary }: { links?: NavLink[]; cta?: NavLink; secondary?: NavLink } = {}) {
+const MENU_ID = "mobile-menu";
+/** Scroll depth (px) after which scrolling down tucks the navbar away. */
+const HIDE_AFTER_PX = 400;
+
+/** Tucks the bar away while scrolling down the page and brings it back on the way up. */
+function useHideOnScroll(locked: boolean) {
   const { scrollY } = useScroll();
   const [hidden, setHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState<string | null>(null);
-
   useMotionValueEvent(scrollY, "change", (v) => {
     const prev = scrollY.getPrevious() ?? 0;
-    setHidden(v > prev && v > 400 && !open);
+    setHidden(v > prev && v > HIDE_AFTER_PX && !locked);
     setScrolled(v > 30);
   });
+  const reveal = useCallback(() => setHidden(false), []);
+  return { hidden, scrolled, reveal };
+}
+
+/**
+ * While the mobile menu is open: focus moves to its first link, the page behind it is inert,
+ * and Escape closes it and returns focus to the toggle.
+ */
+function useMenuFocus(open: boolean, close: () => void, toggle: RefObject<HTMLButtonElement | null>): void {
+  useEffect(() => {
+    if (!open) return undefined;
+    document.getElementById(MENU_ID)?.querySelector("a")?.focus();
+    const behind = Array.from(document.querySelectorAll<HTMLElement>("#content, footer"));
+    behind.forEach((el) => el.toggleAttribute("inert", true));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      close();
+      toggle.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      behind.forEach((el) => el.toggleAttribute("inert", false));
+    };
+  }, [open, close, toggle]);
+}
+
+/** The desktop links, with a pill that slides to the hovered one. */
+function DesktopLinks({ links }: { links: NavLink[] }) {
+  const [active, setActive] = useState<string | null>(null);
+  return (
+    <ul className="hidden items-center gap-1 md:flex" onPointerLeave={() => setActive(null)}>
+      {links.map((l) => (
+        <li key={l.href} className="relative">
+          <a
+            href={l.href}
+            onPointerEnter={() => setActive(l.href)}
+            className="relative z-10 block px-4 py-2 text-sm text-muted transition-colors hover:text-ink"
+          >
+            {l.label}
+          </a>
+          {active === l.href && (
+            <motion.span
+              layoutId="nav-pill"
+              className="absolute inset-0 rounded-[4px] bg-bg-3"
+              transition={{ type: "spring", stiffness: 400, damping: 32 }}
+            />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The full-screen menu for small screens. */
+function MobileMenu({ links, secondary, onNavigate }: { links: NavLink[]; secondary: NavLink; onNavigate: () => void }) {
+  return (
+    <motion.div
+      id={MENU_ID}
+      className="fixed inset-0 z-40 flex flex-col justify-end bg-bg/95 p-6 pb-14 backdrop-blur-xl md:hidden"
+      initial={{ clipPath: "circle(0% at 92% 6%)" }}
+      animate={{ clipPath: "circle(150% at 92% 6%)" }}
+      exit={{ clipPath: "circle(0% at 92% 6%)" }}
+      transition={{ duration: 0.7, ease: EASE_IN_OUT }}
+    >
+      <nav aria-label="Menu" className="flex flex-col">
+        {links.map((l, n) => (
+          <motion.a
+            key={l.href}
+            href={l.href}
+            onClick={onNavigate}
+            className="display border-b border-line py-4 text-4xl"
+            initial={{ opacity: 0, x: -30 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.25 + n * 0.06 }}
+          >
+            {l.label}
+          </motion.a>
+        ))}
+        <SiteLink href={secondary.href} onClick={onNavigate} className="mt-6 text-muted">
+          {secondary.label}
+        </SiteLink>
+      </nav>
+    </motion.div>
+  );
+}
+
+interface NavbarProps {
+  links?: NavLink[];
+  cta?: NavLink;
+  secondary?: NavLink;
+}
+
+/**
+ * The floating navbar. It hides while scrolling down and comes back on the way up or when keyboard focus enters it
+ * (so a focused link is never covered). The planner page passes its own links and button.
+ */
+export function Navbar({ links = site.nav, cta = site.hero.primaryCta, secondary = site.navSecondary }: NavbarProps) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const { hidden, scrolled, reveal } = useHideOnScroll(open);
+  useMenuFocus(open, close, toggleRef);
 
   return (
     <>
       <motion.header
         className="fixed inset-x-0 top-4 z-50 flex justify-center px-4"
         animate={{ y: hidden ? -110 : 0 }}
-        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+        onFocusCapture={reveal}
       >
         <nav
           className={clsx(
-            "flex w-full max-w-[1240px] items-center justify-between rounded-[4px] border px-3 py-2 pl-5 transition-all duration-500",
+            "flex w-full max-w-site items-center justify-between rounded-[4px] border px-3 py-2 pl-5 transition-all duration-500",
             scrolled ? "border-line bg-bg-2/70 shadow-[0_10px_40px_-15px_rgba(0,0,0,.35)] backdrop-blur-xl" : "border-transparent",
           )}
           aria-label="Main"
         >
-          <Link href="/" className="display text-2xl">{site.name}</Link>
-          <ul className="hidden items-center gap-1 md:flex" onPointerLeave={() => setActive(null)}>
-            {links.map((l) => (
-              <li key={l.href} className="relative">
-                <a href={l.href} onPointerEnter={() => setActive(l.href)} className="relative z-10 block px-4 py-2 text-sm text-muted transition-colors hover:text-ink">
-                  {l.label}
-                </a>
-                {active === l.href && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-[4px] bg-bg-3" transition={{ type: "spring", stiffness: 400, damping: 32 }} />}
-              </li>
-            ))}
-          </ul>
+          <Link href="/" className="display text-2xl">
+            {site.name}
+          </Link>
+          <DesktopLinks links={links} />
           <div className="flex items-center gap-2">
-            <a {...linkProps(secondary.href)} className="hidden px-3 text-sm text-muted hover:text-ink sm:block">{secondary.label}</a>
-            <div className="hidden sm:block"><Button href={cta.href} className="!h-10 !px-5 !text-sm">{cta.label}</Button></div>
-            <button onClick={() => setOpen(!open)} className="grid h-10 w-10 place-items-center rounded-[4px] bg-bg-3 md:hidden" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open}>
-              {open ? <X size={18} /> : <Menu size={18} />}
+            <SiteLink href={secondary.href} className="hidden px-3 text-sm text-muted hover:text-ink sm:block">
+              {secondary.label}
+            </SiteLink>
+            <div className="hidden sm:block">
+              <Button href={cta.href} className="!h-10 !px-5 !text-sm">
+                {cta.label}
+              </Button>
+            </div>
+            <button
+              ref={toggleRef}
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              className="grid h-10 w-10 place-items-center rounded-[4px] bg-bg-3 md:hidden"
+              aria-label={open ? "Close menu" : "Open menu"}
+              aria-expanded={open}
+              aria-controls={MENU_ID}
+            >
+              {open ? <X size={18} aria-hidden /> : <Menu size={18} aria-hidden />}
             </button>
           </div>
         </nav>
       </motion.header>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            className="fixed inset-0 z-40 flex flex-col justify-end bg-bg/95 p-6 pb-14 backdrop-blur-xl md:hidden"
-            initial={{ clipPath: "circle(0% at 92% 6%)" }}
-            animate={{ clipPath: "circle(150% at 92% 6%)" }}
-            exit={{ clipPath: "circle(0% at 92% 6%)" }}
-            transition={{ duration: 0.7, ease: [0.76, 0, 0.24, 1] }}
-          >
-            {links.map((l, i) => (
-              <motion.a
-                key={l.href}
-                href={l.href}
-                onClick={() => setOpen(false)}
-                className="display border-b border-line py-4 text-4xl"
-                initial={{ opacity: 0, x: -30 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.25 + i * 0.06 }}
-              >
-                {l.label}
-              </motion.a>
-            ))}
-            <a {...linkProps(secondary.href)} onClick={() => setOpen(false)} className="mt-6 text-muted">{secondary.label}</a>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <AnimatePresence>{open && <MobileMenu links={links} secondary={secondary} onNavigate={close} />}</AnimatePresence>
     </>
   );
 }
