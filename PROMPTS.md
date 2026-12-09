@@ -25,6 +25,10 @@ Each step shows the request, written up in English as a structured prompt, follo
 | 12 | Reviewer guide | Rubric-to-evidence table, a real run broken down |
 | 13 | Guard the checklist during fixes | Dropped tasks nobody flagged come back, 27 tests |
 | 14 | Raise the AI evaluation score | Replay cache, code splitting, security headers, 34 tests |
+| 15 | Swap in the new frontend | Launchpad landing in `components/site/`, planner re-themed, 45 tests |
+| 16 | A push for 100 | Body-size limit, route tests, `next/image`, 52 tests |
+| 17 | Close the review gaps | Prompt-injection guard hardened, docs made consistent, 54 tests |
+| 18 | Test the model layer, tighten input | Groq client and agent tests, strict input types, per-field errors, 73 tests |
 
 ---
 
@@ -34,7 +38,7 @@ Each step shows the request, written up in English as a structured prompt, follo
 > **Constraints:** Next.js + Tailwind, deployed on Vercel. All code written inside the event window. Conventional Commits. You write the README, this prompt log and the in-app prompts.
 > **Do now:** prepare a plan of attack. No product code until the problem is released.
 
-**Produced:** a plan of attack (plan → engine → UI → tests → docs), a design brief for the visual style (dark editorial look, Satoshi + JetBrains Mono), and a README structure mapped to the rubric.
+**Produced:** a plan of attack (plan → engine → UI → tests → docs), a design brief for the visual style (dark editorial look, Satoshi + JetBrains Mono; the final app uses Figtree + Big Shoulders Display from step 15), and a README structure mapped to the rubric.
 
 ## 1. Kickoff (9:01)
 
@@ -51,7 +55,7 @@ Each step shows the request, written up in English as a structured prompt, follo
 ## 2. Visual design
 
 > **Goal:** Set up the app's visual design system and landing page.
-> **Requirements:** dark editorial look; colours as Tailwind theme tokens (#0b0b0b background, #16191e surfaces, #e7e9d6 text, muted #8a9099, teal/green/red accents); Satoshi for text, JetBrains Mono for labels and numbers; big two-tone headlines; mono uppercase kickers; faint guide lines and film grain; 48px buttons; fully responsive; respects reduced motion; no UI libraries.
+> **Requirements:** dark editorial look; colours as Tailwind theme tokens (#0b0b0b background, #16191e surfaces, #e7e9d6 text, muted #8a9099, teal/green/red accents); Satoshi for text, JetBrains Mono for labels and numbers (_Satoshi was later replaced by Figtree in step 15_); big two-tone headlines; mono uppercase kickers; faint guide lines and film grain; 48px buttons; fully responsive; respects reduced motion; no UI libraries.
 > **Done when:** the build passes and it looks right at 1440px and 390px.
 
 **Produced:** the planner form, the agent room (three agent cards + live log), the results tabs (schedule, budget bar + table, checklist, review log with before → after diffs, risks) and the how-it-works section. Each agent's colour carries through everything: teal for the planner, green for the builder, red for the reviewer.
@@ -102,7 +106,7 @@ Live runs against Groq showed problems that offline tests couldn't. Each one bec
 > **Constraint:** it must not change the planner's styles.
 
 **Produced:**
-- The landing (WebGL door scene with a halftone reveal, pinned scroll, nav, cards, footer) ported into `components/landing/`, with all copy in `lib/landing.ts`.
+- The landing (WebGL door scene with a halftone reveal, pinned scroll, nav, cards, footer) ported into `components/landing/`, with all copy in `lib/landing.ts`. _(Replaced in step 15: the landing now lives in `components/site/`.)_
 - Its stylesheet scoped under `.landing` and placed in Tailwind's components layer, so it can't change the planner and Tailwind utilities still win.
 - A "real run" section: the recorded agent log next to the rule checks.
 
@@ -204,6 +208,35 @@ Live runs against Groq showed problems that offline tests couldn't. Each one bec
 - **Security:** an 8 KB request-body limit (413 before parsing, including a lying `content-length`), cross-origin opener policy, DNS-prefetch off, and safe external links.
 - **Accessibility:** the native cursor stays (no custom cursor), and fewer decorative clouds sit behind text on phones.
 - **Tests:** seven route tests (bad JSON, arrays, oversized bodies, invalid input, the NDJSON stream, cache replay, rate limit). 52 tests pass.
+
+---
+
+## 17. Close the gaps found by an AI code review
+
+> **Goal:** Review the project as the AI judge would (code quality, security, efficiency, testing, accessibility, problem alignment), then fix the quickest high-impact findings.
+> **Requirements:** no change to how the agents work; every security fix gets a test; the docs must match the code exactly.
+> **Done when:** lint, typecheck and tests pass, and no doc refers to a file, name or number that no longer exists.
+
+**Produced:**
+- **Security:** typing `</event>` in the event type or notes could close the prompt's `<event>` data block early. `toPlainText` in [`lib/validators.ts`](lib/validators.ts) now strips angle brackets on input, and `eventBlock` applies it again when building the prompt (defence in depth).
+- **Code quality:** a doc comment that had drifted onto `holdBudget` is back on `repairPlan`; the Groq endpoint constant no longer shadows the global `URL`.
+- **Docs:** notes where earlier steps were superseded (fonts, `components/landing/` → `components/site/`), the rate limit described as best-effort per instance, and test counts updated.
+- **Tests:** two new tests for the prompt-injection guard (input and final prompt). 54 tests pass.
+
+---
+
+## 18. Test the model layer and tighten input handling
+
+> **Goal:** Close the next set of review findings: the model client and agent wrappers had no tests, input was coerced instead of type-checked, and form errors were not tied to a field.
+> **Requirements:** no change to how the agents behave (existing tests must pass unchanged); no network in tests; every new rule backed by a test.
+> **Done when:** lint, typecheck and tests pass.
+
+**Produced:**
+- **Testing:** [`tests/groq.test.ts`](tests/groq.test.ts) runs the Groq client against a mocked `fetch`: JSON-schema vs JSON-mode requests, the switch to the fallback model on a 429 or an empty reply, an immediate stop on a bad key, no network call without a key, and code-fenced replies. [`tests/llm-agents.test.ts`](tests/llm-agents.test.ts) mocks the model and checks that bad replies (null, wrong shapes, too many issues, negative reserve) are cleaned up before the orchestrator sees them.
+- **Security:** `validateInput` checks types instead of coercing them: an object, an array or `true` is rejected rather than becoming `"[object Object]"` or `1`. Numeric strings are still accepted, as an HTML form sends them.
+- **Accessibility:** every validation error names its field. The API returns `field` with a 400; the form sets `aria-invalid` and `aria-describedby` on that input and moves focus to it.
+- **Code quality:** word splitting and overlap scoring live once in [`lib/text.ts`](lib/text.ts) instead of twice; thresholds and limits are named constants (`INPUT_LIMITS`, `MAX_SLOT_GAP_MIN`, `MIN_ALLOCATED_SHARE`, `DUPLICATE_ISSUE_OVERLAP`, `MAX_NEW_AI_ISSUES`, …).
+- **Tests:** 73 tests pass (21 new).
 
 ---
 

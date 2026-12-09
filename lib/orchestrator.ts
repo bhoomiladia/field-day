@@ -8,11 +8,16 @@ import { llmAgents } from "./agents/llm";
 import { offlineAgents } from "./agents/offline";
 import type { Agents } from "./agents/types";
 import { activeProvider, modelLabel } from "./llm";
+import { overlapRatio, splitWords } from "./text";
 import type { AgentEvent, AgentName, Brief, Deliverable, EventInput, Issue, IssueRecord, Plan, Risk, Step } from "./types";
 import { checkPlan, holdBudget, holdChecklist, money, repairPlan, toMinutes } from "./validators";
 
 export const ORDER: Deliverable[] = ["schedule", "budget", "checklist"];
 export const MAX_REVIEWS = 3; // first review + up to two fix-and-recheck rounds
+/** New AI issues accepted per review: the first review may raise more; later ones mainly verify fixes. */
+export const MAX_NEW_AI_ISSUES = { first: 5, later: 2 } as const;
+/** Word overlap at which an AI issue counts as a repeat of a known one. */
+export const DUPLICATE_ISSUE_OVERLAP = 0.35;
 
 const SEVERITY_RANK = { blocker: 0, major: 1, minor: 2 } as const;
 
@@ -41,9 +46,7 @@ export function sanitizeBrief(raw: Partial<Brief> | undefined, fallback: Brief):
 /** Rough stemmed word-overlap, used to drop AI issues that repeat a rule finding or an earlier issue. */
 function words(s: string): Set<string> {
   return new Set(
-    s
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
+    splitWords(s)
       .filter((w) => w.length > 3)
       .map((w) => w.replace(/(ing|ed|es|s)$/, "")),
   );
@@ -51,10 +54,7 @@ function words(s: string): Set<string> {
 export function similar(a: string | Set<string>, b: string | Set<string>): boolean {
   const A = typeof a === "string" ? words(a) : a;
   const B = typeof b === "string" ? words(b) : b;
-  if (!A.size || !B.size) return false;
-  let shared = 0;
-  for (const w of A) if (B.has(w)) shared++;
-  return shared / Math.min(A.size, B.size) >= 0.35;
+  return overlapRatio(A, B) >= DUPLICATE_ISSUE_OVERLAP;
 }
 
 function validAiIssue(i: unknown): i is Omit<Issue, "id" | "source"> {
@@ -150,7 +150,7 @@ export async function* runTrio(input: EventInput, today: string, opts: { forceOf
         const w = words(`${i.check} ${i.message}`);
         return !known.some((k) => k.deliverable === i.deliverable && (k.check === i.check || similar(k.words, w)));
       })
-      .slice(0, round === 1 ? 5 : 2)
+      .slice(0, round === 1 ? MAX_NEW_AI_ISSUES.first : MAX_NEW_AI_ISSUES.later)
       .map((i) => ({ ...i, id: `A-${++aiSeq}`, source: "ai" as const }));
     for (const i of [...rule.issues, ...aiIssues]) {
       const existing = records.get(i.id);

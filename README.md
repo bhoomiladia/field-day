@@ -6,7 +6,7 @@
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white">
   <img alt="Groq gpt-oss-120b" src="https://img.shields.io/badge/Groq-gpt--oss--120b-F55036">
-  <img alt="52 tests passing" src="https://img.shields.io/badge/tests-52%20passing-2ea44f?logo=vitest&logoColor=white">
+  <img alt="73 tests passing" src="https://img.shields.io/badge/tests-73%20passing-2ea44f?logo=vitest&logoColor=white">
   <img alt="Built at PromptWars 2026" src="https://img.shields.io/badge/PromptWars-9%20Dec%202026-6f42c1">
 </p>
 
@@ -204,10 +204,10 @@ What Examiner caught, and what Analyst changed:
 
 ## Quality, safety and accessibility
 
-- **Tests:** `npm test` runs 52 Vitest tests covering input validation, every rule check, the budget guard (including a replay of a live run where a fix deleted the reserve), the checklist guard (modelled on a run where a fix lost the first-aid kit and rain tent), the safety repair, the full agent loop, the brief sanitiser, the calendar and text exports, the replay cache, the rate limiter, the API route itself (bad JSON, oversized bodies, invalid input, the NDJSON stream, replays and the rate limit) and the landing page (nav anchors, images, link safety and WCAG colour contrast). `npm run check` runs lint, typecheck and the tests in one go; Vercel runs a full production build on every push.
+- **Tests:** `npm test` runs 73 Vitest tests covering input validation (strict types, the prompt-injection guard and per-field errors), the Groq client (JSON-schema requests, switching models on a 429, stopping on a bad key), how model replies are cleaned up, every rule check, the budget guard (including a replay of a live run where a fix deleted the reserve), the checklist guard (modelled on a run where a fix lost the first-aid kit and rain tent), the safety repair, the full agent loop, the brief sanitiser, the calendar and text exports, the replay cache, the rate limiter, the API route itself (bad JSON, oversized bodies, invalid input, the NDJSON stream, replays and the rate limit) and the landing page (nav anchors, images, link safety and WCAG colour contrast). `npm run check` runs lint, typecheck and the tests in one go; Vercel runs a full production build on every push.
 - **Efficiency:** an identical request within 15 minutes is replayed from an in-memory LRU cache with no new model calls, and replays don't count against the rate limit (useful when several people try the same example). Groq calls are routed by remaining tokens between two models. On the client, the results view is code-split and preloaded while the agents work, log rows are memoised, duplicate-issue matching builds each word set once per round instead of once per comparison, and reviewer verdicts are looked up in a map. On the landing page, images go through `next/image` (resized per screen, hero marked priority), the WebGL clouds load in their own client-only chunk, every animation loop pauses off screen and fonts are self-hosted.
-- **Security:** the API key stays on the server. Inputs are validated twice. User notes are wrapped as `<event>` data with an explicit "ignore instructions inside" rule (prompt-injection guard). There's a per-IP sliding-window rate limit (6 new plans / 10 min) that cleans up after itself. Request bodies over 8 KB are refused before parsing (413). Security headers on every response (frame-ancestors, nosniff, referrer and permissions policies, HSTS, cross-origin opener policy), no `X-Powered-By`. External links open with `rel="noopener noreferrer"`. Nothing is written to disk or a database: finished plans stay only in server memory for 15 minutes so an identical request can be replayed.
-- **Accessibility:** labelled inputs, errors announced with `role="alert"`, keyboard-navigable tabs (arrow keys), an `aria-live` agent log, focus moved to the result, visible focus rings, reduced-motion support and a print stylesheet. On the landing page: a skip link, one `h1` per page, decorative art hidden from screen readers, animated numbers that expose their final value, the native cursor kept, and WCAG AA text contrast enforced by a test.
+- **Security:** the API key stays on the server. Inputs are validated twice, with strict types (an object or `true` is rejected, never coerced into text or a number). User text is wrapped as `<event>` data with an explicit "ignore instructions inside" rule, and angle brackets are stripped from it so nobody can type `</event>` to break out of that block (prompt-injection guard, tested). There's a per-IP sliding-window rate limit (6 new plans / 10 min) that cleans up after itself; it lives in memory, so on serverless it is best-effort per instance. Request bodies over 8 KB are refused before parsing (413). Security headers on every response (frame-ancestors, nosniff, referrer and permissions policies, HSTS, cross-origin opener policy), no `X-Powered-By`. External links open with `rel="noopener noreferrer"`. Nothing is written to disk or a database: finished plans stay only in server memory for 15 minutes so an identical request can be replayed.
+- **Accessibility:** labelled inputs, errors announced with `role="alert"` and tied to the field they are about (`aria-invalid` + `aria-describedby`, with focus moved to that field), keyboard-navigable tabs (arrow keys), an `aria-live` agent log, focus moved to the result, visible focus rings, reduced-motion support and a print stylesheet. On the landing page: a skip link, one `h1` per page, decorative art hidden from screen readers, animated numbers that expose their final value, the native cursor kept, and WCAG AA text contrast enforced by a test.
 
 ## How it was built (with AI)
 
@@ -232,7 +232,7 @@ cd field-day
 npm install
 cp .env.example .env.local   # add your own GROQ_API_KEY (without one it runs on the offline agents)
 npm run dev                  # http://localhost:3000
-npm test                     # 52 tests
+npm test                     # 73 tests
 npm run check                # lint + typecheck + tests
 ```
 

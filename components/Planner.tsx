@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { diffDeliverable } from "@/lib/export";
 import type { AgentEvent, AgentName, Budget, ChecklistItem, Currency, Deliverable, FinalResult, Plan, ScheduleItem } from "@/lib/types";
-import { CURRENCIES, money, validateInput } from "@/lib/validators";
+import { CURRENCIES, money, validateInput, type InputField } from "@/lib/validators";
 import AgentRoom, { type LogEntry } from "./AgentRoom";
 import type { FixRecord } from "./Results";
 
@@ -64,6 +64,8 @@ export default function Planner({ intro }: { intro: ReactNode }) {
   const today = useSyncExternalStore(noSubscribe, localToday, () => "");
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState("");
+  // The field the error is about, so it can be marked invalid and focused.
+  const [errorField, setErrorField] = useState<InputField | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [active, setActive] = useState<AgentName | null>(null);
   const [activity, setActivity] = useState<Partial<Record<AgentName, string>>>({});
@@ -81,13 +83,27 @@ export default function Planner({ intro }: { intro: ReactNode }) {
     return () => abortRef.current?.abort();
   }, []);
 
-  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    if (errorField === k) setErrorField(null);
+  };
+
+  /** Shows an error; if it is about one field, marks that field invalid and moves focus to it. */
+  function showError(message: string, field: InputField | null = null) {
+    setError(message);
+    setErrorField(field);
+    if (field) requestAnimationFrame(() => document.getElementById(field)?.focus());
+  }
+
+  /** aria-invalid and aria-describedby for a field, so screen readers tie the error to it. */
+  const invalid = (field: InputField) =>
+    errorField === field ? ({ "aria-invalid": true, "aria-describedby": "form-error" } as const) : {};
 
   function fillExample(i: number) {
     const ex = EXAMPLES[i];
     const base = today || localToday();
     setForm({ eventType: ex.label, date: plusDays(base, ex.days), budget: String(ex.budget), guests: String(ex.guests), currency: "INR", notes: ex.notes });
-    setError("");
+    showError("");
   }
 
   function push(entry: Omit<LogEntry, "id">) {
@@ -108,7 +124,7 @@ export default function Planner({ intro }: { intro: ReactNode }) {
     };
     const check = validateInput(payload, now);
     if (!check.ok) {
-      setError(check.error);
+      showError(check.error, check.field);
       return;
     }
 
@@ -116,7 +132,7 @@ export default function Planner({ intro }: { intro: ReactNode }) {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setError("");
+    showError("");
     setLog([]);
     setFixes([]);
     setResult(null);
@@ -191,6 +207,7 @@ export default function Planner({ intro }: { intro: ReactNode }) {
       });
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => null);
+        if (j?.field) setErrorField(j.field as InputField);
         throw new Error(j?.error ?? `The planner returned ${res.status}.`);
       }
       const reader = res.body.getReader();
@@ -253,6 +270,7 @@ export default function Planner({ intro }: { intro: ReactNode }) {
               maxLength={80}
               required
               autoComplete="off"
+              {...invalid("eventType")}
             />
             <div className="mt-2.5 flex flex-wrap gap-2" aria-label="Examples">
               {EXAMPLES.map((ex, i) => (
@@ -268,13 +286,13 @@ export default function Planner({ intro }: { intro: ReactNode }) {
               <label htmlFor="date" className="label">
                 Date
               </label>
-              <input id="date" type="date" className="field" min={today || undefined} value={form.date} onChange={(e) => set("date", e.target.value)} required />
+              <input id="date" type="date" className="field" min={today || undefined} value={form.date} onChange={(e) => set("date", e.target.value)} required {...invalid("date")} />
             </div>
             <div>
               <label htmlFor="guests" className="label">
                 Guests
               </label>
-              <input id="guests" type="number" inputMode="numeric" min={1} max={100000} className="field num" placeholder="120" value={form.guests} onChange={(e) => set("guests", e.target.value)} required />
+              <input id="guests" type="number" inputMode="numeric" min={1} max={100000} className="field num" placeholder="120" value={form.guests} onChange={(e) => set("guests", e.target.value)} required {...invalid("guests")} />
             </div>
           </div>
 
@@ -283,12 +301,12 @@ export default function Planner({ intro }: { intro: ReactNode }) {
               Total budget
             </label>
             <div className="flex gap-2">
-              <select aria-label="Currency" className="field w-24! shrink-0 px-3!" value={form.currency} onChange={(e) => set("currency", e.target.value as Currency)}>
+              <select id="currency" aria-label="Currency" className="field w-24! shrink-0 px-3!" value={form.currency} onChange={(e) => set("currency", e.target.value as Currency)} {...invalid("currency")}>
                 {CURRENCIES.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
               </select>
-              <input id="budget" type="number" inputMode="numeric" min={1} className="field num" placeholder="50000" value={form.budget} onChange={(e) => set("budget", e.target.value)} required />
+              <input id="budget" type="number" inputMode="numeric" min={1} className="field num" placeholder="50000" value={form.budget} onChange={(e) => set("budget", e.target.value)} required {...invalid("budget")} />
             </div>
             {Number(form.budget) > 0 && Number(form.guests) > 0 && (
               <p className="mt-1.5 text-xs text-ash">
@@ -309,6 +327,7 @@ export default function Planner({ intro }: { intro: ReactNode }) {
               placeholder="Venue, food preferences, theme, must-haves…"
               value={form.notes}
               onChange={(e) => set("notes", e.target.value)}
+              {...invalid("notes")}
             />
           </div>
 

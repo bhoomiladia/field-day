@@ -12,12 +12,32 @@ import type {
   Plan,
   ScheduleItem,
 } from "./types";
+import { overlapRatio, splitWords } from "./text";
 
 export const CURRENCIES: Currency[] = ["INR", "USD", "EUR", "GBP"];
 export const MIN_RESERVE_PCT = 5;
 /** Upper bounds on model output, so a runaway reply can't bloat the plan or the UI. */
 export const MAX_BUDGET_LINES = 25;
 export const MAX_CHECKLIST_TASKS = 40;
+
+/** Limits on what the user can submit. */
+export const INPUT_LIMITS = {
+  eventTypeMin: 2,
+  eventTypeMax: 80,
+  notesMax: 400,
+  maxDaysAhead: 730, // two years
+  budgetMax: 1_000_000_000,
+  guestsMax: 100_000,
+} as const;
+
+/** A gap between schedule slots longer than this (minutes) leaves guests waiting. */
+export const MAX_SLOT_GAP_MIN = 90;
+/** Lines + reserve below this share of the budget means money was left unallocated. */
+export const MIN_ALLOCATED_SHARE = 0.97;
+/** holdChecklist: a dropped task counts as still present if a new task shares this much of its wording... */
+export const TASK_REWORDED_OVERLAP = 0.5;
+/** ...and as deliberately removed if a flagged issue shares this much. */
+export const TASK_FLAGGED_OVERLAP = 0.6;
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -60,26 +80,57 @@ export function budgetTotal(b: Budget): number {
 
 // ---------------------------------------------------------------- input
 
-export function validateInput(raw: unknown, today: string): { ok: true; input: EventInput } | { ok: false; error: string } {
-  if (!raw || typeof raw !== "object") return { ok: false, error: "Send the event details as JSON." };
+/**
+ * User text is placed inside an <event>…</event> block in every prompt. Removing angle brackets means
+ * a user can't type "</event>" to close that block early and smuggle in instructions.
+ */
+export function toPlainText(s: string): string {
+  return s.replace(/[<>]/g, "").trim();
+}
+
+export type InputField = keyof EventInput;
+export type InputCheck = { ok: true; input: EventInput } | { ok: false; error: string; field?: InputField };
+
+/** A string, or the fallback when the value is missing. Anything else (objects, arrays, numbers) is null. */
+function text(v: unknown, fallback?: string): string | null {
+  if (typeof v === "string") return v;
+  return v === undefined || v === null ? (fallback ?? null) : null;
+}
+
+/** A number, or a numeric string as an HTML form would send it. Booleans, objects and "" are NaN. */
+function numeric(v: unknown): number {
+  if (typeof v === "number") return v;
+  if (typeof v === "string" && v.trim() !== "") return Number(v);
+  return NaN;
+}
+
+export function validateInput(raw: unknown, today: string): InputCheck {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "Send the event details as JSON." };
   const r = raw as Record<string, unknown>;
-  const eventType = String(r.eventType ?? "").trim();
-  const date = String(r.date ?? "").trim();
-  const budget = Math.round(Number(r.budget));
-  const guests = Math.round(Number(r.guests));
-  const currency = String(r.currency ?? "INR") as Currency;
-  const notes = String(r.notes ?? "").trim();
+  const L = INPUT_LIMITS;
+  const fail = (field: InputField, error: string): InputCheck => ({ ok: false, error, field });
 
-  if (eventType.length < 2 || eventType.length > 80) return { ok: false, error: "Event type should be 2–80 characters." };
-  if (!isValidDate(date)) return { ok: false, error: "Pick a valid event date." };
-  if (daysBetween(today, date) < 0) return { ok: false, error: "The event date is in the past. Pick today or a later date." };
-  if (daysBetween(today, date) > 730) return { ok: false, error: "Pick a date within the next two years." };
-  if (!Number.isFinite(budget) || budget < 1 || budget > 1_000_000_000) return { ok: false, error: "Budget should be a positive number." };
-  if (!Number.isFinite(guests) || guests < 1 || guests > 100_000) return { ok: false, error: "Guests should be between 1 and 100,000." };
-  if (!CURRENCIES.includes(currency)) return { ok: false, error: "Unsupported currency." };
-  if (notes.length > 400) return { ok: false, error: "Keep notes under 400 characters." };
+  const rawType = text(r.eventType);
+  if (rawType === null) return fail("eventType", "Event type should be text.");
+  const eventType = toPlainText(rawType);
+  const date = text(r.date)?.trim() ?? "";
+  const budget = Math.round(numeric(r.budget));
+  const guests = Math.round(numeric(r.guests));
+  const currency = text(r.currency, "INR");
+  const rawNotes = text(r.notes, "");
+  if (rawNotes === null) return fail("notes", "Notes should be text.");
+  const notes = toPlainText(rawNotes);
 
-  return { ok: true, input: { eventType, date, budget, guests, currency, notes: notes || undefined } };
+  if (eventType.length < L.eventTypeMin || eventType.length > L.eventTypeMax) return fail("eventType", `Event type should be ${L.eventTypeMin}–${L.eventTypeMax} characters.`);
+  if (!isValidDate(date)) return fail("date", "Pick a valid event date.");
+  if (daysBetween(today, date) < 0) return fail("date", "The event date is in the past. Pick today or a later date.");
+  if (daysBetween(today, date) > L.maxDaysAhead) return fail("date", "Pick a date within the next two years.");
+  if (!Number.isFinite(budget) || budget < 1 || budget > L.budgetMax) return fail("budget", "Budget should be a positive number.");
+  if (!Number.isFinite(guests) || guests < 1 || guests > L.guestsMax) return fail("guests", "Guests should be between 1 and 100,000.");
+  if (currency === null || !CURRENCIES.includes(currency as Currency)) return fail("currency", "Unsupported currency.");
+  if (notes.length > L.notesMax) return fail("notes", `Keep notes under ${L.notesMax} characters.`);
+
+  return { ok: true, input: { eventType, date, budget, guests, currency: currency as Currency, notes: notes || undefined } };
 }
 
 // ---------------------------------------------------------------- normalise
@@ -159,7 +210,7 @@ export function checkSchedule(schedule: ScheduleItem[], brief: Pick<Brief, "star
       count++;
       if (s < prev.end)
         add("schedule-clash", String(i), "blocker", `"${prev.item.title}" (${prev.item.start}–${prev.item.end}) clashes with "${item.title}" (${item.start}–${item.end}).`, `Move "${item.title}" to start at or after ${prev.item.end}, or shorten the earlier slot.`);
-      else if (s - prev.end > 90) {
+      else if (s - prev.end > MAX_SLOT_GAP_MIN) {
         add("schedule-gap", String(i), "minor", `There is a ${s - prev.end}-minute dead gap before "${item.title}".`, "Fill or close the gap so guests are not left waiting.");
       }
     }
@@ -189,7 +240,7 @@ export function checkBudget(budget: Budget, input: EventInput): CheckResult {
     add("budget-over", "", "blocker", `The plan spends ${money(total, c)}, which is ${money(total - input.budget, c)} over the ${money(input.budget, c)} budget.`, `Remove exactly ${money(total - input.budget, c)} from the lines (lines now ${money(spent, c)}, reserve ${money(budget.reserve, c)}) so lines + reserve = ${money(input.budget, c)}.`);
 
   count++;
-  if (total < input.budget * 0.97)
+  if (total < input.budget * MIN_ALLOCATED_SHARE)
     add("budget-unallocated", "", "minor", `${money(input.budget - total, c)} of the budget is not allocated.`, `Add exactly ${money(input.budget - total, c)} to the reserve or a line that needs it.`);
 
   count++;
@@ -222,9 +273,7 @@ export function checkBudget(budget: Budget, input: EventInput): CheckResult {
 const STOP = new Set(["and", "the", "for", "of", "to", "a", "an", "&", "misc", "miscellaneous", "other", "costs", "cost", "expenses", "items", "general"]);
 
 function keywords(s: string): string[] {
-  return s
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
+  return splitWords(s)
     .filter((w) => w.length > 2 && !STOP.has(w))
     .map((w) => w.replace(/(ies)$/, "y").replace(/s$/, ""));
 }
@@ -278,10 +327,6 @@ export function checkPlan(plan: Plan, input: EventInput, brief: Pick<Brief, "sta
 
 // ---------------------------------------------------------------- safety net
 
-/**
- * Last-resort repair if the agents run out of revision rounds with blockers left.
- * Applied only to hard rule failures, so the plan the user gets is never broken.
- */
 /**
  * Runs after every budget fix. A fix may move money between lines, but it may not drop the reserve
  * below MIN_RESERVE_PCT or go over the total. Money is taken back in this order: reserve above the
@@ -355,12 +400,6 @@ export function holdChecklist(
   prevBudget: Budget,
 ): { checklist: ChecklistItem[]; note: string | null } {
   const kw = (s: string) => new Set(keywords(s));
-  const overlap = (a: Set<string>, b: Set<string>) => {
-    if (!a.size || !b.size) return 0;
-    let shared = 0;
-    for (const w of a) if (b.has(w)) shared++;
-    return shared / Math.min(a.size, b.size);
-  };
   const nextTasks = next.map((t) => kw(t.task));
   const asked = flagged.map((i) => kw(`${i.message} ${i.fix}`));
   const lineNow = new Set(budget.lines.map((l) => l.category.trim().toLowerCase()));
@@ -368,8 +407,8 @@ export function holdChecklist(
 
   const dropped = prev.filter((t) => {
     const k = kw(t.task);
-    if (nextTasks.some((n) => overlap(k, n) >= 0.5)) return false; // still there, maybe reworded
-    if (asked.some((a) => overlap(k, a) >= 0.6)) return false; // the reviewer raised this task
+    if (nextTasks.some((n) => overlapRatio(k, n) >= TASK_REWORDED_OVERLAP)) return false; // still there, maybe reworded
+    if (asked.some((a) => overlapRatio(k, a) >= TASK_FLAGGED_OVERLAP)) return false; // the reviewer raised this task
     const cat = t.category.trim().toLowerCase();
     if (lineBefore.has(cat) && !lineNow.has(cat)) return false; // its budget line went in the same fix
     return true;
@@ -384,6 +423,10 @@ export function holdChecklist(
   };
 }
 
+/**
+ * Last-resort repair if the agents run out of revision rounds with blockers left.
+ * Applied only to hard rule failures, so the plan the user gets is never broken.
+ */
 export function repairPlan(plan: Plan, input: EventInput, brief: Pick<Brief, "startTime" | "endTime">, today: string): Plan {
   // Budget: keep the reserve at >= MIN_RESERVE_PCT, scale lines to fit exactly.
   const lines = plan.budget.lines.filter((l) => l.amount > 0);

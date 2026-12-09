@@ -1,5 +1,5 @@
 import type { Brief, EventInput, Plan } from "@/lib/types";
-import { daysBetween, money } from "@/lib/validators";
+import { daysBetween, money, toPlainText } from "@/lib/validators";
 
 /** The team description every agent sees, so each one knows its role and its neighbours. */
 export const TEAM = `You are one of three AI agents planning an event together:
@@ -19,12 +19,12 @@ export function eventBlock(input: EventInput, today: string): string {
   const lead = daysBetween(today, input.date);
   return `Today is ${today}. The event is ${lead} day(s) away.
 <event>
-type: ${input.eventType}
+type: ${toPlainText(input.eventType)}
 date: ${input.date} (${weekday})
 budget: ${money(input.budget, input.currency)} (currency ${input.currency})
 guests: ${input.guests}
 budget per guest: ${money(input.budget / input.guests, input.currency)}
-notes: ${input.notes ?? "none"}
+notes: ${input.notes ? toPlainText(input.notes) : "none"}
 </event>`;
 }
 

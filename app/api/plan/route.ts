@@ -57,7 +57,7 @@ export async function POST(req: Request) {
 
   const today = pickToday(body.today);
   const checked = validateInput(body, today);
-  if (!checked.ok) return Response.json({ error: checked.error }, { status: 400 });
+  if (!checked.ok) return Response.json({ error: checked.error, field: checked.field }, { status: 400 });
 
   const forceOffline = body.offline === true;
   const key = JSON.stringify([checked.input, today, forceOffline]);

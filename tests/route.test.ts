@@ -52,7 +52,9 @@ describe("POST /api/plan", () => {
   it("returns a readable error for invalid event details", async () => {
     const res = await POST(post(valid({ budget: -5 })));
     expect(res.status).toBe(400);
-    expect(typeof (await res.json()).error).toBe("string");
+    const body = await res.json();
+    expect(typeof body.error).toBe("string");
+    expect(body.field).toBe("budget"); // lets the form mark the right field invalid
   });
 
   it("streams the agent hand-offs as NDJSON and ends with a checked plan", async () => {

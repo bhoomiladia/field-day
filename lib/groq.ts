@@ -7,7 +7,7 @@
 
 import { LLMError, parseJSON, toJsonSchema, type GenerateOptions } from "./schema";
 
-const URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const MAX_ATTEMPTS = 6;
 const MAX_WAIT_MS = 15_000;
 
@@ -96,7 +96,7 @@ function buildBody(model: string, opts: GenerateOptions) {
 
 async function attempt<T>(model: string, key: string, opts: GenerateOptions): Promise<Attempt<T>> {
   try {
-    const res = await fetch(URL, {
+    const res = await fetch(GROQ_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify(buildBody(model, opts)),
