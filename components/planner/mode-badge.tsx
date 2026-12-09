@@ -3,9 +3,18 @@
 // Shows whether the agents run on a model (and which) or on the offline rule-based fallback.
 
 import { useEffect, useState } from "react";
-import { PROVIDER_LABEL, type ModeResponse } from "@/lib/types";
+import { PROVIDER_LABEL, PROVIDERS, type ModeResponse } from "@/lib/types";
 
-const isModeResponse = (v: unknown): v is ModeResponse => typeof v === "object" && v !== null && "mode" in v;
+/** True for a well-formed GET /api/plan answer: a known mode, a known provider (or none) and a model name (or none). */
+function isModeResponse(v: unknown): v is ModeResponse {
+  if (typeof v !== "object" || v === null) return false;
+  const { mode, provider, model } = v as Record<string, unknown>;
+  return (
+    (mode === "ai" || mode === "offline") &&
+    (provider === null || PROVIDERS.some((p) => p === provider)) &&
+    (model === null || typeof model === "string")
+  );
+}
 
 /** The agents' mode from GET /api/plan, or null until it arrives (or if it can't be read). */
 export function useAgentMode(): ModeResponse | null {

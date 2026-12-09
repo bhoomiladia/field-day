@@ -48,7 +48,7 @@ export function logEntryFor(ev: AgentEvent, c: Currency): Omit<LogEntry, "id"> |
       return {
         agent: "mastermind",
         kind: "brief",
-        title: `Planned "${title}" (${startTime}–${endTime}, ${reservePercent}% reserve) and assigned ${steps.length} steps to Analyst`,
+        title: `Planned "${title}" (${startTime}–${endTime}, ${reservePercent}% reserve) and assigned ${plural(steps.length, "step")} to Analyst`,
         detail: steps.map((s) => `${s.id} → Analyst · ${s.title}: ${s.instructions}`),
       };
     }
