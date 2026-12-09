@@ -1,5 +1,5 @@
 // Copy for the landing page. Every section in components/site only renders these values.
-
+import { REPO_URL } from "./links";
 import { RULE_CHECKS } from "./site";
 
 export const site = {
@@ -78,6 +78,7 @@ export const site = {
       { label: "How it works", href: "/#how" },
       { label: "A real run", href: "/#run" },
       { label: "FAQ", href: "/#faq" },
+      { label: "Source code", href: REPO_URL },
     ],
     note: "Plans that hold, rain or shine. An AI event planner with a built-in skeptic, built at PromptWars 2026.",
   },

@@ -2,10 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { diffDeliverable } from "@/lib/export";
-import type { AgentEvent, AgentName, Budget, ChecklistItem, Currency, Deliverable, FinalResult, Plan, ScheduleItem } from "@/lib/types";
-import { CURRENCIES, money, validateInput, type InputField } from "@/lib/validators";
+import { money } from "@/lib/format";
+import type { AgentEvent, AgentName, Currency, FinalResult } from "@/lib/types";
+import { CURRENCIES, validateInput, type InputField } from "@/lib/input";
 import AgentRoom, { type LogEntry } from "./AgentRoom";
+import { logEntryFor, readNdjson } from "./planner/events";
+import { EMPTY, EXAMPLES, localToday, plusDays, type FormState } from "./planner/form";
+import { ModeBadge, type ModeInfo } from "./planner/ModeBadge";
 import type { FixRecord } from "./Results";
 
 // The results view (tabs, exports, calendar) is only needed once a plan finishes, so it is split
@@ -17,45 +20,6 @@ const Results = dynamic(loadResults);
 const noSubscribe = () => () => {};
 
 type Phase = "idle" | "running" | "done" | "error";
-
-interface FormState {
-  eventType: string;
-  date: string;
-  budget: string;
-  guests: string;
-  currency: Currency;
-  notes: string;
-}
-
-const EMPTY: FormState = { eventType: "", date: "", budget: "", guests: "", currency: "INR", notes: "" };
-
-const EXAMPLES: { label: string; days: number; budget: number; guests: number; notes: string }[] = [
-  { label: "College tech fest", days: 40, budget: 150000, guests: 400, notes: "Two seminar halls and an open-air stage. Mostly students, vegetarian food." },
-  { label: "Birthday party", days: 12, budget: 25000, guests: 35, notes: "8-year-old's party on our home terrace, evening." },
-  { label: "AI workshop", days: 20, budget: 40000, guests: 60, notes: "Hands-on session, everyone brings a laptop, needs charging points." },
-  { label: "Wedding reception", days: 90, budget: 800000, guests: 250, notes: "" },
-];
-
-function localToday(): string {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-}
-
-function plusDays(base: string, n: number): string {
-  return new Date(Date.parse(`${base}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-}
-
-function summarize(d: Deliverable, data: Plan[Deliverable], c: Currency): string {
-  if (d === "schedule") {
-    const s = data as ScheduleItem[];
-    return `schedule with ${s.length} slots${s.length ? `, ${s[0].start}–${s[s.length - 1].end}` : ""}`;
-  }
-  if (d === "budget") {
-    const b = data as Budget;
-    return `budget split into ${b.lines.length} lines + ${money(b.reserve, c)} reserve`;
-  }
-  return `checklist of ${(data as ChecklistItem[]).length} dated tasks`;
-}
 
 let seq = 0;
 
@@ -143,59 +107,19 @@ export default function Planner({ intro }: { intro: ReactNode }) {
 
     const c = payload.currency;
     const handle = (ev: AgentEvent) => {
-      switch (ev.type) {
-        case "status":
-          setActive(ev.agent);
-          setActivity((a) => ({ ...a, [ev.agent]: ev.message }));
-          push({ agent: ev.agent, kind: "status", title: ev.message });
-          break;
-        case "brief":
-          push({
-            agent: "mastermind",
-            kind: "brief",
-            title: `Planned "${ev.brief.title}" (${ev.brief.startTime}–${ev.brief.endTime}, ${ev.brief.reservePercent}% reserve) and assigned ${ev.brief.steps.length} steps to Analyst`,
-            detail: ev.brief.steps.map((s) => `${s.id} · ${s.title}: ${s.instructions}`),
-          });
-          break;
-        case "step":
-          push({ agent: "workhorse", kind: "done", title: `Finished ${ev.stepId}: ${summarize(ev.deliverable, ev.data, c)}` });
-          break;
-        case "review": {
-          const actionable = ev.issues.filter((i) => i.severity !== "minor");
-          push({
-            agent: "devil",
-            kind: ev.passed ? "pass" : "flag",
-            title: ev.passed
-              ? ev.issues.length
-                ? `Review ${ev.round} passed: no blockers or major issues (${ev.issues.length} minor note${ev.issues.length > 1 ? "s" : ""} kept as risks)`
-                : `Review ${ev.round} passed: every rule check and the risk review are clean`
-              : `Review ${ev.round}: ${ev.issues.length} issue${ev.issues.length > 1 ? "s" : ""} to fix${actionable.length < ev.issues.length ? ` (${actionable.length} serious)` : ""} · ${ev.ruleChecks} rule checks + AI review`,
-            detail: ev.issues.slice(0, 8).map((i) => `${i.severity.toUpperCase()} · ${i.source === "rule" ? "rule check" : "AI review"} · ${i.message}`),
-          });
-          break;
-        }
-        case "sendback":
-          push({ agent: "devil", kind: "sendback", title: `Sent the ${ev.deliverables.join(", ")} back to Analyst with ${ev.issueIds.length} fix request${ev.issueIds.length > 1 ? "s" : ""}` });
-          break;
-        case "fixed": {
-          const changes = diffDeliverable(ev.deliverable, ev.before, ev.after, c);
-          setFixes((f) => [...f, { round: ev.round, deliverable: ev.deliverable, changes }]);
-          push({ agent: "workhorse", kind: "fixed", title: `Revised the ${ev.deliverable}`, detail: changes });
-          break;
-        }
-        case "final":
-          setResult(ev.result);
-          setActive(null);
-          setPhase("done");
-          push({
-            agent: "devil",
-            kind: "pass",
-            title: `Signed off after ${ev.result.stats.rounds} review round${ev.result.stats.rounds > 1 ? "s" : ""}: ${ev.result.stats.issuesFixed} of ${ev.result.stats.issuesRaised} issues fixed`,
-          });
-          break;
-        case "error":
-          throw new Error(ev.message);
+      if (ev.type === "error") throw new Error(ev.message);
+      const entry = logEntryFor(ev, c);
+      if (ev.type === "status") {
+        setActive(ev.agent);
+        setActivity((a) => ({ ...a, [ev.agent]: ev.message }));
+      } else if (ev.type === "fixed") {
+        setFixes((f) => [...f, { round: ev.round, deliverable: ev.deliverable, changes: entry?.detail ?? [] }]);
+      } else if (ev.type === "final") {
+        setResult(ev.result);
+        setActive(null);
+        setPhase("done");
       }
+      if (entry) push(entry);
     };
 
     try {
@@ -210,24 +134,7 @@ export default function Planner({ intro }: { intro: ReactNode }) {
         if (j?.field) setErrorField(j.field as InputField);
         throw new Error(j?.error ?? `The planner returned ${res.status}.`);
       }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      let finished = false;
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        let nl: number;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl).trim();
-          buf = buf.slice(nl + 1);
-          if (!line) continue;
-          const ev = JSON.parse(line) as AgentEvent;
-          if (ev.type === "final") finished = true;
-          handle(ev);
-        }
-      }
+      const finished = await readNdjson(res.body, handle);
       if (!finished) throw new Error("The connection closed before the plan was finished. Please try again.");
     } catch (err) {
       if (ctrl.signal.aborted) return;
@@ -357,24 +264,5 @@ export default function Planner({ intro }: { intro: ReactNode }) {
         </section>
       )}
     </>
-  );
-}
-
-interface ModeInfo {
-  mode: "ai" | "offline";
-  provider: "groq" | "gemini" | null;
-  model: string | null;
-}
-
-function ModeBadge({ mode }: { mode: ModeInfo | null }) {
-  if (!mode) return null;
-  return mode.mode === "ai" ? (
-    <span className="chip max-w-[60%] text-rise" title={`Agents run on ${mode.provider === "gemini" ? "Google Gemini" : "Groq"}: ${mode.model}`}>
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rise" aria-hidden /> <span className="truncate">{mode.provider === "gemini" ? "Gemini" : "Groq"} · {mode.model}</span>
-    </span>
-  ) : (
-    <span className="chip text-amber" title="No model key configured: rule-based agents are used">
-      Offline agents
-    </span>
   );
 }

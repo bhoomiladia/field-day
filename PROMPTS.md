@@ -29,6 +29,7 @@ Each step shows the request, written up in English as a structured prompt, follo
 | 16 | A push for 100 | Body-size limit, route tests, `next/image`, 52 tests |
 | 17 | Close the review gaps | Prompt-injection guard hardened, docs made consistent, 54 tests |
 | 18 | Test the model layer, tighten input | Groq client and agent tests, strict input types, per-field errors, 73 tests |
+| 19 | Component tests, smaller modules, live links | jsdom + axe tests, coverage, validators and UI split by job, 98 tests |
 
 ---
 
@@ -133,7 +134,7 @@ Live runs against Groq showed problems that offline tests couldn't. Each one bec
 > **Done when:** it is enforced in code, visible in the agent log, and covered by tests.
 
 **Produced:**
-- `holdBudget` in `lib/validators.ts`, which the orchestrator runs right after every budget fix. It restores the reserve to at least 5%. Any overspend is taken back from the reserve above 5% first, then from lines the fix didn't raise (so the fix itself survives), and only then from every line. Unallocated money goes to the reserve.
+- `holdBudget` (now in [`lib/guards.ts`](lib/guards.ts), see step 19), which the orchestrator runs right after every budget fix. It restores the reserve to at least 5%. Any overspend is taken back from the reserve above 5% first, then from lines the fix didn't raise (so the fix itself survives), and only then from every line. Unallocated money goes to the reserve.
 - When the guard steps in, the agent log says what it changed, and the before → after diff shows the final numbers. In a later live run it moved ₹5,000 of unallocated money into the reserve.
 - The fix prompt now gives the current reserve and the exact minimum.
 - Three tests, including a replay of the live run's numbers. 25 tests pass.
@@ -163,7 +164,7 @@ Live runs against Groq showed problems that offline tests couldn't. Each one bec
 > **Requirements:** enforce in code what the fix prompt already says ("Keep everything that was not flagged as it is"). Reworded tasks count as kept. Removals the reviewer asked for, and tasks whose budget line was removed in the same fix, are allowed. Log every restore in the agent room. Add tests.
 > **Done when:** a dropped, unflagged task always comes back, and all tests pass.
 
-**Produced:** `holdChecklist` in [`lib/validators.ts`](lib/validators.ts). It runs after every checklist fix, right after the budget guard, matches tasks by keywords so rewording isn't treated as deleting, restores what was lost and logs "Checklist guard: …". Two tests: one modelled on that run, and one for allowed rewording and removals. 27 tests pass.
+**Produced:** `holdChecklist` (now in [`lib/guards.ts`](lib/guards.ts), see step 19). It runs after every checklist fix, right after the budget guard, matches tasks by keywords so rewording isn't treated as deleting, restores what was lost and logs "Checklist guard: …". Two tests: one modelled on that run, and one for allowed rewording and removals. 27 tests pass.
 
 ---
 
@@ -218,7 +219,7 @@ Live runs against Groq showed problems that offline tests couldn't. Each one bec
 > **Done when:** lint, typecheck and tests pass, and no doc refers to a file, name or number that no longer exists.
 
 **Produced:**
-- **Security:** typing `</event>` in the event type or notes could close the prompt's `<event>` data block early. `toPlainText` in [`lib/validators.ts`](lib/validators.ts) now strips angle brackets on input, and `eventBlock` applies it again when building the prompt (defence in depth).
+- **Security:** typing `</event>` in the event type or notes could close the prompt's `<event>` data block early. `toPlainText` (now in [`lib/input.ts`](lib/input.ts)) strips angle brackets on input, and `eventBlock` applies it again when building the prompt (defence in depth).
 - **Code quality:** a doc comment that had drifted onto `holdBudget` is back on `repairPlan`; the Groq endpoint constant no longer shadows the global `URL`.
 - **Docs:** notes where earlier steps were superseded (fonts, `components/landing/` → `components/site/`), the rate limit described as best-effort per instance, and test counts updated.
 - **Tests:** two new tests for the prompt-injection guard (input and final prompt). 54 tests pass.
@@ -237,6 +238,20 @@ Live runs against Groq showed problems that offline tests couldn't. Each one bec
 - **Accessibility:** every validation error names its field. The API returns `field` with a 400; the form sets `aria-invalid` and `aria-describedby` on that input and moves focus to it.
 - **Code quality:** word splitting and overlap scoring live once in [`lib/text.ts`](lib/text.ts) instead of twice; thresholds and limits are named constants (`INPUT_LIMITS`, `MAX_SLOT_GAP_MIN`, `MIN_ALLOCATED_SHARE`, `DUPLICATE_ISSUE_OVERLAP`, `MAX_NEW_AI_ISSUES`, …).
 - **Tests:** 73 tests pass (21 new).
+
+---
+
+## 19. Component tests, smaller modules and the live links
+
+> **Goal:** Finish the AI code review list: test the UI and its accessibility, measure coverage and bundle size, split the large files by job, and add the deployment and repository links.
+> **Requirements:** no change to how the agents behave or how the UI looks; tests use a real plan from the offline agents, not hand-made fixtures; numbers in the docs come from measurements.
+> **Done when:** lint, typecheck, tests and a production build pass.
+
+**Produced:**
+- **Testing:** [`tests/components.test.tsx`](tests/components.test.tsx) renders the planner form, the agent room and the results view in jsdom (Testing Library). It checks keyboard tabs (arrow keys, wrap-around, roving tabindex), focus moving to the result, the budget adding up, checklist ticks saved in the browser, the review log tracing issues to fixes, and field errors from the client and from the server. Each view also runs an **axe** accessibility scan, including the form's error state. [`tests/planner-events.test.ts`](tests/planner-events.test.ts) covers the event-to-log text and the NDJSON reader with lines and multi-byte characters split across chunks. `npm run test:coverage` reports 88% of lines covered. 98 tests pass.
+- **Code quality:** `lib/validators.ts` (473 lines) split by job: rule checks stay there, plus [`lib/input.ts`](lib/input.ts), [`lib/guards.ts`](lib/guards.ts) and [`lib/format.ts`](lib/format.ts). `Results.tsx` has one file per tab in [`components/results/`](components/results/); `Planner.tsx` moved its event-to-log text and stream reader into pure, tested functions in [`components/planner/`](components/planner/). A test also caught "1 slots"-style plurals in the log, now fixed.
+- **Efficiency:** replays are cached as encoded bytes; offline runs build the brief once, not twice. Measured: `/app` loads 256 KB gzipped JavaScript up front, the results view is a separate 4 KB chunk.
+- **Presentation:** live app ([field-day-ochre.vercel.app](https://field-day-ochre.vercel.app/)) and code ([github.com/bhoomiladia/field-day](https://github.com/bhoomiladia/field-day)) linked from the README, a "Source code" link in the site footer, and Open Graph metadata so shared links get a proper preview.
 
 ---
 

@@ -2,15 +2,9 @@
 // model is unavailable, so the planner still works end to end. Labelled "offline mode" in the UI.
 
 import type { Brief, Budget, ChecklistItem, Currency, Deliverable, EventInput, Issue, Plan, Risk, ScheduleItem } from "../types";
-import {
-  addDays,
-  daysBetween,
-  fromMinutes,
-  money,
-  normalizeChecklist,
-  repairPlan,
-  toMinutes,
-} from "../validators";
+import { addDays, daysBetween, fromMinutes, money, toMinutes } from "../format";
+import { repairPlan } from "../guards";
+import { normalizeChecklist } from "../validators";
 import type { Agents, ReviewOutput } from "./types";
 
 type Kind = "fest" | "workshop" | "party" | "wedding" | "general";

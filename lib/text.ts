@@ -15,3 +15,13 @@ export function overlapRatio(a: Set<string>, b: Set<string>): number {
   for (const w of a) if (b.has(w)) shared++;
   return shared / Math.min(a.size, b.size);
 }
+
+/** Words that say nothing about what a budget line is for. */
+const STOP = new Set(["and", "the", "for", "of", "to", "a", "an", "&", "misc", "miscellaneous", "other", "costs", "cost", "expenses", "items", "general"]);
+
+/** Stemmed keywords of a budget category or task, minus filler words. */
+export function keywords(s: string): string[] {
+  return splitWords(s)
+    .filter((w) => w.length > 2 && !STOP.has(w))
+    .map((w) => w.replace(/(ies)$/, "y").replace(/s$/, ""));
+}

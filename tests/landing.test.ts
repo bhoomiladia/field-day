@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { contrast, hexToRgb } from "@/lib/color";
 import { site } from "@/lib/landing";
-import { linkProps } from "@/lib/links";
+import { LIVE_URL, REPO_URL, linkProps } from "@/lib/links";
 
 const root = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
@@ -47,6 +47,16 @@ describe("landing content", () => {
 describe("links", () => {
   it("opens external links in a new tab without leaking the opener", () => {
     expect(linkProps("https://github.com/x")).toEqual({ href: "https://github.com/x", target: "_blank", rel: "noopener noreferrer" });
+  });
+  it("links the source code from the footer, opening safely in a new tab", () => {
+    const code = site.footer.links.find((l) => l.href === REPO_URL);
+    expect(code?.label).toBe("Source code");
+    expect(linkProps(REPO_URL)).toMatchObject({ target: "_blank", rel: "noopener noreferrer" });
+  });
+  it("points the live site and the README at the same deployment", () => {
+    expect(new URL(LIVE_URL).protocol).toBe("https:");
+    expect(read("README.md")).toContain(LIVE_URL);
+    expect(read("README.md")).toContain(REPO_URL);
   });
   it("keeps internal links in the same tab", () => {
     expect(linkProps("/app")).toEqual({ href: "/app" });

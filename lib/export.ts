@@ -1,6 +1,6 @@
 // "Ready to use" exports: calendar file, plain text, and before/after diffs.
 import type { Budget, ChecklistItem, Deliverable, FinalResult, Plan, ScheduleItem } from "./types";
-import { addDays, money } from "./validators";
+import { addDays, money } from "./format";
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 

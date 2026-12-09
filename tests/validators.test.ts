@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { EventInput, Plan } from "@/lib/types";
 import { eventBlock } from "@/prompts/shared";
-import { budgetTotal, checkBudget, checkChecklist, checkPlan, checkSchedule, holdBudget, holdChecklist, repairPlan, validateInput } from "@/lib/validators";
+import { budgetTotal } from "@/lib/format";
+import { holdBudget, holdChecklist, repairPlan } from "@/lib/guards";
+import { validateInput } from "@/lib/input";
+import { checkBudget, checkChecklist, checkPlan, checkSchedule } from "@/lib/validators";
 
 const TODAY = "2026-12-09";
 const input: EventInput = { eventType: "College tech fest", date: "2027-01-20", budget: 100000, guests: 300, currency: "INR" };

@@ -1,7 +1,8 @@
 // Analyst (Workhorse): completes each step, and fixes work Examiner (Devil's Advocate) sends back.
 import type { Schema } from "@/lib/schema";
 import type { Brief, Deliverable, EventInput, Issue, Plan, Step } from "@/lib/types";
-import { MIN_RESERVE_PCT, money } from "@/lib/validators";
+import { money } from "@/lib/format";
+import { MIN_RESERVE_PCT } from "@/lib/validators";
 import { RULES, TEAM, briefBlock, eventBlock, planBlock } from "./shared";
 
 export const WORKHORSE_SYSTEM = `${TEAM}

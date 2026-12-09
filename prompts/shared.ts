@@ -1,5 +1,6 @@
 import type { Brief, EventInput, Plan } from "@/lib/types";
-import { daysBetween, money, toPlainText } from "@/lib/validators";
+import { daysBetween, money } from "@/lib/format";
+import { toPlainText } from "@/lib/input";
 
 /** The team description every agent sees, so each one knows its role and its neighbours. */
 export const TEAM = `You are one of three AI agents planning an event together:

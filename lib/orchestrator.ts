@@ -10,7 +10,9 @@ import type { Agents } from "./agents/types";
 import { activeProvider, modelLabel } from "./llm";
 import { overlapRatio, splitWords } from "./text";
 import type { AgentEvent, AgentName, Brief, Deliverable, EventInput, Issue, IssueRecord, Plan, Risk, Step } from "./types";
-import { checkPlan, holdBudget, holdChecklist, money, repairPlan, toMinutes } from "./validators";
+import { money, toMinutes } from "./format";
+import { holdBudget, holdChecklist, repairPlan } from "./guards";
+import { checkPlan } from "./validators";
 
 export const ORDER: Deliverable[] = ["schedule", "budget", "checklist"];
 export const MAX_REVIEWS = 3; // first review + up to two fix-and-recheck rounds
@@ -89,8 +91,9 @@ export async function* runTrio(input: EventInput, today: string, opts: { forceOf
 
   // 1. Mastermind
   yield { type: "status", agent: "mastermind", message: `Reading the brief: ${input.eventType}, ${input.guests} guests, ${money(input.budget, input.currency)}.` };
+  // The rule-based brief fills any gaps in the model's brief; offline, it *is* the brief (computed once, not twice).
   const fallbackBrief = await offlineAgents.mastermind(input, today);
-  const raw = await call("mastermind", "planning", (a) => a.mastermind(input, today));
+  const raw = useAI ? await call("mastermind", "planning", (a) => a.mastermind(input, today)) : fallbackBrief;
   yield* flush();
   const brief = sanitizeBrief(raw, fallbackBrief);
   yield { type: "brief", brief };

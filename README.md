@@ -3,14 +3,15 @@
 > Three AI agents plan your college fest, workshop, birthday or wedding. One plans, one builds, and one tries to break the plan. **Plans that hold, rain or shine**: the work goes back and forth until the schedule, budget split and checklist actually hold up.
 
 <p>
+  <a href="https://field-day-ochre.vercel.app/"><img alt="Live on Vercel" src="https://img.shields.io/badge/live-field--day--ochre.vercel.app-111?logo=vercel&logoColor=white"></a>
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white">
   <img alt="Groq gpt-oss-120b" src="https://img.shields.io/badge/Groq-gpt--oss--120b-F55036">
-  <img alt="73 tests passing" src="https://img.shields.io/badge/tests-73%20passing-2ea44f?logo=vitest&logoColor=white">
+  <img alt="98 tests passing" src="https://img.shields.io/badge/tests-98%20passing-2ea44f?logo=vitest&logoColor=white">
   <img alt="Built at PromptWars 2026" src="https://img.shields.io/badge/PromptWars-9%20Dec%202026-6f42c1">
 </p>
 
-**▶️ Planner:** `/app` · **📝 Prompt log:** [PROMPTS.md](PROMPTS.md) · **🤖 Agent prompts:** [`prompts/`](prompts/) · **🎬 Demo film plan:** [`docs/demo/`](docs/demo/)
+**🔗 Live app: [field-day-ochre.vercel.app](https://field-day-ochre.vercel.app/)** · **▶️ Planner: [/app](https://field-day-ochre.vercel.app/app)** · **💻 Code: [github.com/bhoomiladia/field-day](https://github.com/bhoomiladia/field-day)** · **📝 Prompt log:** [PROMPTS.md](PROMPTS.md) · **🤖 Agent prompts:** [`prompts/`](prompts/) · **🎬 Demo film plan:** [`docs/demo/`](docs/demo/)
 
 ![Field Day landing page: painted hills, a rising sun and clouds, with "Plans that hold, rain or shine."](docs/screenshots/landing.jpg)
 
@@ -28,7 +29,7 @@ Where to find the evidence for each judging criterion.
 | --- | --- | --- |
 | **Creativity & innovation** | The skeptic doesn't trust the model with maths: rule checks run in code and Examiner gets the results as facts. Named agents with a visible, traceable back-and-forth | [What makes it different](#what-makes-it-different) · [`lib/validators.ts`](lib/validators.ts) |
 | **Problem-solving** | A review loop that is guaranteed to end (at most 3 reviews, shrinking scope each round), budget and checklist guards after every fix, a safety repair, model fallback and offline agents | [Why the loop converges](#why-the-loop-converges) · [`lib/orchestrator.ts`](lib/orchestrator.ts) |
-| **Output quality** | Every plan adds up to the rupee, keeps a reserve of at least 5% and has no clashing slots. It exports to calendar, PDF, text or JSON | [A real run](#a-real-run) |
+| **Output quality** | Every plan adds up to the rupee, keeps a reserve of at least 5% and has no clashing slots. It exports to calendar, PDF, text or JSON | [Live app](https://field-day-ochre.vercel.app/app) · [A real run](#a-real-run) |
 | **Prompt clarity** | Every build step as a structured prompt (Goal / Requirements / Done when) plus the in-app prompts with the techniques used | [PROMPTS.md](PROMPTS.md) · [`prompts/`](prompts/) |
 | **Accuracy & relevance** | Each line of the brief mapped to a feature, with links to the code | [Requirement coverage](#requirement-coverage) |
 | **Presentation** | Screenshots, three Mermaid diagrams, a demo film plan and a disclosure of what was built before the event | This README · [`docs/demo/`](docs/demo/) |
@@ -51,7 +52,7 @@ In Field Day the three roles have names. The app always shows the official role 
 
 ## Try it in 60 seconds
 
-1. Start the app ([Run it locally](#run-it-locally)) or open your deployment, and press **Open the app** (or go straight to `/app`).
+1. Open **[field-day-ochre.vercel.app](https://field-day-ochre.vercel.app/)** and press **Open the app** (or go straight to [/app](https://field-day-ochre.vercel.app/app)). To run it yourself, see [Run it locally](#run-it-locally).
 2. Click an example such as **College tech fest**, or type your own event, then press **Plan my event**.
 3. Watch the **agent room**: Chair assigns, Analyst delivers, Examiner flags problems and sends them back, Analyst fixes them.
 4. When it signs off, open the **Review log** tab to see every issue, which round fixed it and the before → after change. Then press **Add to calendar**.
@@ -160,14 +161,14 @@ The first review sends everything back. Later reviews mainly verify earlier fixe
 
 | Requirement | How Field Day handles it | Where to see it |
 | --- | --- | --- |
-| User enters event type, date, budget, guests | Form with four examples, currency and optional notes. Past dates, zero guests and bad budgets are rejected on the client **and** the server | `/app` form · [`lib/validators.ts`](lib/validators.ts) `validateInput` |
+| User enters event type, date, budget, guests | Form with four examples, currency and optional notes. Past dates, zero guests and bad budgets are rejected on the client **and** the server | `/app` form · [`lib/input.ts`](lib/input.ts) `validateInput` |
 | Mastermind breaks the task into steps and assigns them | **Chair** sets event hours (setup and cleanup included), a 5–15% reserve and up to 5 assumptions, then writes three event-specific steps | Agent room → "assigned" · [`prompts/mastermind.ts`](prompts/mastermind.ts) |
 | Workhorse completes each step | **Analyst** runs S1 → S2 → S3 in order; each step sees the earlier work, so every paid budget line gets a booking task | Agent room → "delivered" · [`prompts/workhorse.ts`](prompts/workhorse.ts) |
 | Devil's Advocate checks mistakes and risks | **Examiner** runs dozens of **deterministic checks in code** per review (76–104 in our test runs) plus an **AI risk review** (realistic costs, missing essentials, safety, weather, lead times) | Review log tab · [`lib/validators.ts`](lib/validators.ts) · [`prompts/devils-advocate.ts`](prompts/devils-advocate.ts) |
 | …and sends work back to be fixed | Flagged sections go back with exact instructions; every fix is re-checked by code and verified by the reviewer, for up to 3 reviews | Agent room → "sent back" / "fixed" · [`lib/orchestrator.ts`](lib/orchestrator.ts) |
 | Schedule, budget split, checklist | Timeline, a budget bar and table that add up to the rupee, and a checklist grouped by due date | Results tabs · [`components/Results.tsx`](components/Results.tsx) |
 | Practical, checked, ready to use | No hard rule failures in a finished plan. Export to calendar (.ics), print/PDF, copy as text, download JSON, tick tasks off (saved in your browser) | Results → action buttons · [`lib/export.ts`](lib/export.ts) |
-| Deployed | Next.js on Vercel, Groq key held on the server only | [Run it locally](#run-it-locally) |
+| Deployed | Next.js on Vercel, Groq key held on the server only | [field-day-ochre.vercel.app](https://field-day-ochre.vercel.app/) · [source](https://github.com/bhoomiladia/field-day) |
 
 ## What makes it different
 
@@ -204,8 +205,8 @@ What Examiner caught, and what Analyst changed:
 
 ## Quality, safety and accessibility
 
-- **Tests:** `npm test` runs 73 Vitest tests covering input validation (strict types, the prompt-injection guard and per-field errors), the Groq client (JSON-schema requests, switching models on a 429, stopping on a bad key), how model replies are cleaned up, every rule check, the budget guard (including a replay of a live run where a fix deleted the reserve), the checklist guard (modelled on a run where a fix lost the first-aid kit and rain tent), the safety repair, the full agent loop, the brief sanitiser, the calendar and text exports, the replay cache, the rate limiter, the API route itself (bad JSON, oversized bodies, invalid input, the NDJSON stream, replays and the rate limit) and the landing page (nav anchors, images, link safety and WCAG colour contrast). `npm run check` runs lint, typecheck and the tests in one go; Vercel runs a full production build on every push.
-- **Efficiency:** an identical request within 15 minutes is replayed from an in-memory LRU cache with no new model calls, and replays don't count against the rate limit (useful when several people try the same example). Groq calls are routed by remaining tokens between two models. On the client, the results view is code-split and preloaded while the agents work, log rows are memoised, duplicate-issue matching builds each word set once per round instead of once per comparison, and reviewer verdicts are looked up in a map. On the landing page, images go through `next/image` (resized per screen, hero marked priority), the WebGL clouds load in their own client-only chunk, every animation loop pauses off screen and fonts are self-hosted.
+- **Tests:** `npm test` runs 98 Vitest tests (88% of lines covered; `npm run test:coverage` prints the report). Component tests render the planner form, the agent room and the results view in jsdom and run **axe** accessibility checks on each, including the form's error state. They also cover input validation (strict types, the prompt-injection guard and per-field errors), the Groq client (JSON-schema requests, switching models on a 429, stopping on a bad key), how model replies are cleaned up, every rule check, the budget guard (including a replay of a live run where a fix deleted the reserve), the checklist guard (modelled on a run where a fix lost the first-aid kit and rain tent), the safety repair, the full agent loop, the brief sanitiser, the calendar and text exports, the replay cache, the rate limiter, the stream reader (lines and multi-byte characters split across network chunks), the API route itself (bad JSON, oversized bodies, invalid input, the NDJSON stream, replays and the rate limit) and the landing page (nav anchors, images, link safety and WCAG colour contrast). `npm run check` runs lint, typecheck and the tests in one go; Vercel runs a full production build on every push.
+- **Efficiency:** an identical request within 15 minutes is replayed from an in-memory LRU cache with no new model calls, and replays don't count against the rate limit (useful when several people try the same example). Groq calls are routed by remaining tokens between two models. Replays are stored as the exact encoded NDJSON lines, so serving one does no JSON or UTF-8 work, and offline runs compute the brief once instead of twice. On the client, the results view is code-split and preloaded while the agents work, log rows are memoised, duplicate-issue matching builds each word set once per round instead of once per comparison, and reviewer verdicts are looked up in a map. On the landing page, images go through `next/image` (resized per screen, hero marked priority), the WebGL clouds load in their own client-only chunk, every animation loop pauses off screen and fonts are self-hosted. Measured from the production build: `/app` loads 256 KB of gzipped JavaScript up front (React DOM ≈70 KB, the landing kit's Motion library ≈75 KB, shared with the nav and footer); the results view is a separate 4 KB chunk fetched while the agents work.
 - **Security:** the API key stays on the server. Inputs are validated twice, with strict types (an object or `true` is rejected, never coerced into text or a number). User text is wrapped as `<event>` data with an explicit "ignore instructions inside" rule, and angle brackets are stripped from it so nobody can type `</event>` to break out of that block (prompt-injection guard, tested). There's a per-IP sliding-window rate limit (6 new plans / 10 min) that cleans up after itself; it lives in memory, so on serverless it is best-effort per instance. Request bodies over 8 KB are refused before parsing (413). Security headers on every response (frame-ancestors, nosniff, referrer and permissions policies, HSTS, cross-origin opener policy), no `X-Powered-By`. External links open with `rel="noopener noreferrer"`. Nothing is written to disk or a database: finished plans stay only in server memory for 15 minutes so an identical request can be replayed.
 - **Accessibility:** labelled inputs, errors announced with `role="alert"` and tied to the field they are about (`aria-invalid` + `aria-describedby`, with focus moved to that field), keyboard-navigable tabs (arrow keys), an `aria-live` agent log, focus moved to the result, visible focus rings, reduced-motion support and a print stylesheet. On the landing page: a skip link, one `h1` per page, decorative art hidden from screen readers, animated numbers that expose their final value, the native cursor kept, and WCAG AA text contrast enforced by a test.
 
@@ -227,12 +228,13 @@ Everything else was built inside the event window: the agents, orchestrator, rul
 ## Run it locally
 
 ```bash
-git clone <your-repo-url> field-day
+git clone https://github.com/bhoomiladia/field-day.git
 cd field-day
 npm install
 cp .env.example .env.local   # add your own GROQ_API_KEY (without one it runs on the offline agents)
 npm run dev                  # http://localhost:3000
-npm test                     # 73 tests
+npm test                     # 98 tests
+npm run test:coverage        # tests + coverage report
 npm run check                # lint + typecheck + tests
 ```
 
@@ -251,11 +253,14 @@ Next.js 16 (App Router, streaming route handler) · React 19 · TypeScript · Ta
 ```
 app/                 landing (/), planner (/app), layout, styles, /api/plan (streams agent events)
 components/          Planner (form + stream), AgentRoom (live log), Results (tabs, exports)
+components/planner/  form state and examples, event → log text, NDJSON stream reader, mode badge
+components/results/  one file per results tab: schedule, budget, checklist, review log, risks
 components/site/     landing: hero (painted hills, sun, WebGL clouds), nav, "a real run", agents, FAQ, footer, section transitions
-lib/                 orchestrator, validators (rule checks, budget and checklist guards, safety repair), Groq/Gemini clients, exports
+lib/                 orchestrator, validators (rule checks), guards (budget and checklist guards, safety repair), input (validation),
+                     format (time, date, money), text (word matching), Groq/Gemini clients, exports, links
 lib/agents/          model-backed and offline versions of the three agents (one shared interface)
 prompts/             Chair, Analyst and Examiner prompts + JSON response schemas
-tests/               Vitest suites
+tests/               Vitest suites: logic in Node, components (with axe) in jsdom
 docs/                screenshots used in this README, and the demo film plan (docs/demo/)
 public/brand/        hero landscape (2800 px + 1400 px)
 ```
