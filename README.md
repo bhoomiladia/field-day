@@ -166,7 +166,7 @@ The first review sends everything back. Later reviews mainly verify earlier fixe
 | Workhorse completes each step | **Analyst** runs S1 → S2 → S3 in order; each step sees the earlier work, so every paid budget line gets a booking task | Agent room → "delivered" · [`prompts/workhorse.ts`](prompts/workhorse.ts) |
 | Devil's Advocate checks mistakes and risks | **Examiner** runs dozens of **deterministic checks in code** per review (76–104 in our test runs) plus an **AI risk review** (realistic costs, missing essentials, safety, weather, lead times) | Review log tab · [`lib/validators.ts`](lib/validators.ts) · [`prompts/devils-advocate.ts`](prompts/devils-advocate.ts) |
 | …and sends work back to be fixed | Flagged sections go back with exact instructions; every fix is re-checked by code and verified by the reviewer, for up to 3 reviews | Agent room → "sent back" / "fixed" · [`lib/orchestrator.ts`](lib/orchestrator.ts) |
-| Schedule, budget split, checklist | Timeline, a budget bar and table that add up to the rupee, and a checklist grouped by due date | Results tabs · [`components/Results.tsx`](components/Results.tsx) |
+| Schedule, budget split, checklist | Timeline, a budget bar and table that add up to the rupee, and a checklist grouped by due date | Results tabs · [`components/results/results.tsx`](components/results/results.tsx) |
 | Practical, checked, ready to use | No hard rule failures in a finished plan. Export to calendar (.ics), print/PDF, copy as text, download JSON, tick tasks off (saved in your browser) | Results → action buttons · [`lib/export.ts`](lib/export.ts) |
 | Deployed | Next.js on Vercel, Groq key held on the server only | [field-day-ochre.vercel.app](https://field-day-ochre.vercel.app/) · [source](https://github.com/bhoomiladia/field-day) |
 
@@ -205,10 +205,27 @@ What Examiner caught, and what Analyst changed:
 
 ## Quality, safety and accessibility
 
-- **Tests:** `npm test` runs 98 Vitest tests (88% of lines covered; `npm run test:coverage` prints the report). Component tests render the planner form, the agent room and the results view in jsdom and run **axe** accessibility checks on each, including the form's error state. They also cover input validation (strict types, the prompt-injection guard and per-field errors), the Groq client (JSON-schema requests, switching models on a 429, stopping on a bad key), how model replies are cleaned up, every rule check, the budget guard (including a replay of a live run where a fix deleted the reserve), the checklist guard (modelled on a run where a fix lost the first-aid kit and rain tent), the safety repair, the full agent loop, the brief sanitiser, the calendar and text exports, the replay cache, the rate limiter, the stream reader (lines and multi-byte characters split across network chunks), the API route itself (bad JSON, oversized bodies, invalid input, the NDJSON stream, replays and the rate limit) and the landing page (nav anchors, images, link safety and WCAG colour contrast). `npm run check` runs lint, typecheck and the tests in one go; Vercel runs a full production build on every push.
+- **Tests:** `npm test` runs 256 Vitest tests across 16 files (89% of lines covered, with the server, planner and results code all counted; `npm run test:coverage` prints the report and fails below the thresholds). Component tests render the planner form, the agent room and the results view in jsdom and run **axe** accessibility checks on each, including the form's error state. They also cover input validation (strict types, the prompt-injection guard and per-field errors), the Groq client (JSON-schema requests, switching models on a 429, stopping on a bad key), how model replies are cleaned up, every rule check, the budget guard (including a replay of a live run where a fix deleted the reserve), the checklist guard (modelled on a run where a fix lost the first-aid kit and rain tent), the safety repair, the full agent loop, the model-output normalizer (hostile and malformed replies), the calendar and text exports, the replay cache, the rate limiter, the stream reader (lines and multi-byte characters split across network chunks), the API route itself (bad JSON, oversized bodies, invalid input, the NDJSON stream, replays and the rate limit) and the landing page (nav anchors, images, link safety, WCAG colour contrast, heading order, the mobile menu and reduced motion, with axe). `npm run check` runs the format check, lint, typecheck, the tests with coverage thresholds and a dead-code check in one go; Vercel runs a full production build on every push.
 - **Efficiency:** an identical request within 15 minutes is replayed from an in-memory LRU cache with no new model calls, and replays don't count against the rate limit (useful when several people try the same example). Groq calls are routed by remaining tokens between two models. Replays are stored as the exact encoded NDJSON lines, so serving one does no JSON or UTF-8 work, and offline runs compute the brief once instead of twice. On the client, the results view is code-split and preloaded while the agents work, log rows are memoised, duplicate-issue matching builds each word set once per round instead of once per comparison, and reviewer verdicts are looked up in a map. On the landing page, images go through `next/image` (resized per screen, hero marked priority), the WebGL clouds load in their own client-only chunk, every animation loop pauses off screen and fonts are self-hosted. Measured from the production build: `/app` loads 256 KB of gzipped JavaScript up front (React DOM ≈70 KB, the landing kit's Motion library ≈75 KB, shared with the nav and footer); the results view is a separate 4 KB chunk fetched while the agents work.
-- **Security:** the API key stays on the server. Inputs are validated twice, with strict types (an object or `true` is rejected, never coerced into text or a number). User text is wrapped as `<event>` data with an explicit "ignore instructions inside" rule, and angle brackets are stripped from it so nobody can type `</event>` to break out of that block (prompt-injection guard, tested). There's a per-IP sliding-window rate limit (6 new plans / 10 min) that cleans up after itself; it lives in memory, so on serverless it is best-effort per instance. Request bodies over 8 KB are refused before parsing (413). Security headers on every response (frame-ancestors, nosniff, referrer and permissions policies, HSTS, cross-origin opener policy), no `X-Powered-By`. External links open with `rel="noopener noreferrer"`. Nothing is written to disk or a database: finished plans stay only in server memory for 15 minutes so an identical request can be replayed.
-- **Accessibility:** labelled inputs, errors announced with `role="alert"` and tied to the field they are about (`aria-invalid` + `aria-describedby`, with focus moved to that field), keyboard-navigable tabs (arrow keys), an `aria-live` agent log, focus moved to the result, visible focus rings, reduced-motion support and a print stylesheet. On the landing page: a skip link, one `h1` per page, decorative art hidden from screen readers, animated numbers that expose their final value, the native cursor kept, and WCAG AA text contrast enforced by a test.
+- **Security:**
+  - **Keys:** the API key stays on the server. Model clients import `server-only`, so a client import fails the build.
+  - **Input:** validated twice, with strict types (an object or `true` is rejected, never coerced into text or a number).
+  - **Prompt injection:** user text is wrapped as `<event>` data with an explicit "ignore instructions inside" rule. Angle brackets, line breaks, control characters and zero-width/bidi characters are stripped, so nobody can close the block or forge extra lines.
+  - **Model output:** every reply is untrusted. It arrives as `unknown`, and [`lib/normalize.ts`](lib/normalize.ts) checks it field by field before anything uses it. Text the agents pass to each other is fenced as `<brief>` / `<plan>` data too.
+  - **Cross-site requests:** only `application/json` is accepted (415 otherwise), and requests the browser marks as cross-site get 403. Another site can't make its visitors spend the model quota.
+  - **Rate limits:** per client (6 new plans / 10 min, keyed on the proxy-set address, never the spoofable first `X-Forwarded-For` entry), per instance (60 / 10 min), and at most 8 runs streaming at once. All are in memory, so on serverless they are best-effort per instance.
+  - **Body size:** bodies over 8 KB are cut off while still streaming in, chunked uploads included (413).
+  - **Disconnects:** a client that disconnects aborts the run and any model call in flight.
+  - **Headers:** a full Content Security Policy (`default-src 'self'`, the no-nonce policy from the Next.js guide, so pages stay static), plus HSTS (preload), frame-ancestors, nosniff, referrer, permissions, and cross-origin opener and resource policies. No `X-Powered-By`.
+  - **Links and storage:** external links open with `rel="noopener noreferrer"`. Nothing is written to disk or a database: finished plans stay only in server memory for 15 minutes so an identical request can be replayed.
+- **Accessibility:**
+  - **Errors:** labelled inputs; errors announced with `role="alert"` and tied to their field (`aria-invalid` + `aria-describedby`), with focus moved to that field.
+  - **Focus:** focus follows the run, moving to the agent room on submit, back to the button on Stop, to the error if a run fails, and to the plan when it arrives.
+  - **Tabs and log:** results tabs with arrow keys, Home and End. The agent log is keyboard-scrollable. One polite status line announces each milestone, instead of every log line.
+  - **Feedback:** a `progressbar` for the checklist, and copy-to-clipboard results that are announced.
+  - **Motion and print:** visible focus rings, reduced motion respected everywhere (including scroll-linked parallax and the rotating word), and a print stylesheet.
+  - **Landing page:** a skip link, one `h1` per page, an accessible mobile menu (Escape, focus and `inert` background), and decorative art hidden from screen readers.
+  - **Contrast:** WCAG AA contrast for every text and status colour on every surface, enforced by a test.
 
 ## How it was built (with AI)
 
@@ -235,7 +252,7 @@ cp .env.example .env.local   # add your own GROQ_API_KEY (without one it runs on
 npm run dev                  # http://localhost:3000
 npm test                     # 98 tests
 npm run test:coverage        # tests + coverage report
-npm run check                # lint + typecheck + tests
+npm run check                # format check + lint + typecheck + tests with coverage thresholds + dead-code check
 ```
 
 | Variable | Default | Purpose |
@@ -251,14 +268,16 @@ Next.js 16 (App Router, streaming route handler) · React 19 · TypeScript · Ta
 ## Project structure
 
 ```
-app/                 landing (/), planner (/app), layout, styles, /api/plan (streams agent events)
-components/          Planner (form + stream), AgentRoom (live log), Results (tabs, exports)
-components/planner/  form state and examples, event → log text, NDJSON stream reader, mode badge
-components/results/  one file per results tab: schedule, budget, checklist, review log, risks
+app/                 landing (/), planner (/app, with an error boundary), layout, styles, /api/plan (streams agent events)
+components/planner/  planner, form, agent room, run state (pure reducer + streaming hook), event → log text, mode badge
+components/results/  the checked plan and one file per tab: schedule, budget, checklist, review log, risks
 components/site/     landing: hero (painted hills, sun, WebGL clouds), nav, "a real run", agents, FAQ, footer, section transitions
-lib/                 orchestrator, validators (rule checks), guards (budget and checklist guards, safety repair), input (validation),
-                     format (time, date, money), text (word matching), Groq/Gemini clients, exports, links
-lib/agents/          model-backed and offline versions of the three agents (one shared interface)
+lib/                 orchestrator (the run, phase by phase), validators (rule checks), guards (budget and checklist guards,
+                     safety repair), normalize (the model boundary), limits (every plan limit, quoted by the prompts),
+                     input (validation), diff, export, plan, format, text, cache (replay cache, rate limiter), agent-meta
+lib/agents/          model-backed and offline versions of the three agents (one shared, context-object interface);
+                     the offline event templates (run of show, budget split, hours) live apart from the agent logic
+lib/providers/       Groq and Gemini clients behind one generateJSON(); the provider contract (schemas, parsing, aborts)
 prompts/             Chair, Analyst and Examiner prompts + JSON response schemas
 tests/               Vitest suites: logic in Node, components (with axe) in jsdom
 docs/                screenshots used in this README, and the demo film plan (docs/demo/)
