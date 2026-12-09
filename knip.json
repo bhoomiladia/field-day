@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["app/**/{page,layout,error}.tsx", "app/**/route.ts", "tests/**/*.{ts,tsx}"],
+  "entry": ["app/**/{page,layout,error,not-found}.tsx", "app/**/route.ts", "tests/**/*.{ts,tsx}"],
   "project": ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.ts", "prompts/**/*.ts", "tests/**/*.{ts,tsx}"],
   "ignoreExportsUsedInFile": true,
   "ignoreDependencies": [
